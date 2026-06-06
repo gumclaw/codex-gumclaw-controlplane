@@ -18,6 +18,8 @@
   --amb-bg: #221a0a;
   --red: #ff6b6b;
   --tg: #29a0d8;
+  --tabbar-h: 62px;
+  --appbar-h: 54px;
 }
 * {
   box-sizing: border-box;
@@ -29,7 +31,7 @@ body {
   height: 100%;
 }
 body {
-  background: var(--bg);
+  background: #06070a;
   color: var(--ink);
   font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI",
     Inter, Roboto, Helvetica, Arial, sans-serif;
@@ -45,16 +47,152 @@ button {
   cursor: pointer;
 }
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 0;
+  height: 0;
 }
-::-webkit-scrollbar-thumb {
-  background: var(--line2);
-  border-radius: 6px;
+
+/* ---------- phone shell ---------- */
+.cp-phone {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-height: 100vh;
+  background: var(--bg);
 }
-::-webkit-scrollbar-track {
+
+.cp-appbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--appbar-h);
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+  padding-top: env(safe-area-inset-top, 0);
+  height: calc(var(--appbar-h) + env(safe-area-inset-top, 0));
+  background: rgba(18, 21, 28, 0.85);
+  backdrop-filter: saturate(160%) blur(12px);
+  -webkit-backdrop-filter: saturate(160%) blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+
+.cp-content {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 14px 14px;
+  padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0) + 18px);
+}
+
+.cp-tabbar {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  height: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0));
+  padding-bottom: env(safe-area-inset-bottom, 0);
+  background: rgba(18, 21, 28, 0.92);
+  backdrop-filter: saturate(160%) blur(14px);
+  -webkit-backdrop-filter: saturate(160%) blur(14px);
+  border-top: 1px solid var(--line);
+}
+.cp-tabbtn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   background: transparent;
+  border: none;
+  padding-top: 7px;
 }
+.cp-tabbtn:active {
+  transform: scale(0.94);
+}
+
+/* ---------- composer (chat tab) ---------- */
+.cp-composer {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 10px 0 2px;
+  margin-top: 8px;
+  background: linear-gradient(to top, var(--bg) 70%, transparent);
+}
+
+/* ---------- vitals grid ---------- */
+.cp-vitals {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 11px;
+}
+.cp-vital {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 13px;
+}
+.cp-vital:active {
+  transform: scale(0.98);
+}
+
+/* ---------- badges ---------- */
+.cp-badge {
+  min-width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 5px;
+}
+.cp-badge-float {
+  position: absolute;
+  top: -6px;
+  right: -10px;
+  background: var(--red);
+  color: #fff;
+}
+
+/* ---------- desktop: center a phone frame ---------- */
+@media (min-width: 720px) {
+  body {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .cp-phone {
+    width: 420px;
+    min-height: 0;
+    height: 880px;
+    max-height: calc(100vh - 48px);
+    border-radius: 40px;
+    border: 1px solid var(--line2);
+    overflow: hidden;
+    box-shadow: 0 40px 120px rgba(0, 0, 0, 0.6), 0 0 0 10px #15171d,
+      0 0 0 11px #2a2e38;
+  }
+  .cp-tabbar {
+    position: absolute;
+  }
+  .cp-appbar {
+    border-radius: 40px 40px 0 0;
+  }
+}
+
+/* ---------- animations ---------- */
 @keyframes slidein {
   from {
     opacity: 0;
@@ -72,40 +210,5 @@ button {
   }
   50% {
     opacity: 0.4;
-  }
-}
-@keyframes blink {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-@media (max-width: 860px) {
-  .cp-grid {
-    grid-template-columns: 1fr !important;
-    padding: 10px !important;
-    gap: 12px !important;
-  }
-  /* On mobile, don't trap the thread in a short inner scroll box —
-     let the whole page scroll so new demo steps are obviously visible. */
-  .cp-thread {
-    max-height: none !important;
-    overflow: visible !important;
-  }
-  .cp-section {
-    min-height: 0 !important;
-  }
-  .cp-topbar {
-    flex-wrap: wrap !important;
-    gap: 8px !important;
-    padding: 10px 12px !important;
-  }
-  .cp-topbar-pills {
-    width: 100%;
-    justify-content: flex-start !important;
-    flex-wrap: wrap;
   }
 }

@@ -17,6 +17,8 @@ type Approval = {
   status: "pending" | "approved" | "denied";
 };
 
+type Tab = "health" | "chat" | "events" | "settings";
+
 const ACTOR_META: Record<
   string,
   { name: string; color: string; bg: string; glyph: string }
@@ -28,6 +30,9 @@ const ACTOR_META: Record<
 };
 
 export default function ControlPlane() {
+  const [tab, setTab] = useState<Tab>("health");
+
+  // ---- chat demo state (lifted to the shell so it survives tab switches) ----
   const [steps, setSteps] = useState<Step[]>([]);
   const [cursor, setCursor] = useState(0);
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -76,20 +81,14 @@ export default function ControlPlane() {
     return () => clearTimeout(t);
   }, [playing, cursor, total, advance]);
 
-  // autoscroll — scroll the inner box on desktop, the page on mobile
+  // autoscroll the thread to the latest step
   useEffect(() => {
+    if (tab !== "chat") return;
     const el = threadRef.current;
     if (!el) return;
-    const isMobile =
-      typeof window !== "undefined" && window.innerWidth <= 860;
-    if (isMobile) {
-      // inner box overflows visibly on mobile; bring the latest step into view
-      const last = el.lastElementChild as HTMLElement | null;
-      last?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    } else {
-      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-    }
-  }, [steps]);
+    const last = el.lastElementChild as HTMLElement | null;
+    last?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [steps, tab]);
 
   const resolveApproval = (stepId: number, status: "approved" | "denied") =>
     setApprovals((prev) =>
@@ -107,7 +106,6 @@ export default function ControlPlane() {
   };
 
   const askGumclaw = () => {
-    // Fast-forward the demo to the first-class handoff event (id 6).
     if (cursor < 6) {
       const upto = SCENARIO.slice(cursor, 6);
       upto.forEach(pushStep);
@@ -128,222 +126,564 @@ export default function ControlPlane() {
   const started = steps.length > 0;
   const done = cursor >= total;
 
+  const titles: Record<Tab, string> = {
+    health: "Health",
+    chat: "Codex × Gumclaw",
+    events: "Events",
+    settings: "Settings",
+  };
+
   return (
-    <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column" }}>
-      <TopBar
-        pendingCount={pendingCount}
-        toolAvailable={toolAvailable}
-        progress={cursor}
-        total={total}
-      />
-
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns: "minmax(0,1fr) 360px",
-          gap: 16,
-          padding: 16,
-          flex: 1,
-          maxWidth: 1280,
-          width: "100%",
-          margin: "0 auto",
-        }}
-        className="cp-grid"
-      >
-        {/* THREAD */}
-        <section
-          className="cp-section"
-          style={{
-            background: "var(--panel)",
-            border: "1px solid var(--line)",
-            borderRadius: 14,
-            display: "flex",
-            flexDirection: "column",
-            minHeight: 520,
-            overflow: "hidden",
-          }}
-        >
-          <div
-            style={{
-              padding: "12px 16px",
-              borderBottom: "1px solid var(--line)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "space-between",
-              background: "var(--panel2)",
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <span className="mono" style={{ fontSize: 13, color: "var(--mut)" }}>
-                thread
-              </span>
-              <span className="mono" style={{ fontSize: 12, color: "var(--dim)" }}>
-                #checkout-dup-charge · linked
-              </span>
-            </div>
-            <span
-              style={{
-                fontSize: 11,
-                color: "var(--codex)",
-                background: "var(--codex-bg)",
-                border: "1px solid var(--line2)",
-                borderRadius: 999,
-                padding: "3px 9px",
-              }}
-              className="mono"
-            >
-              ⌘ Codex ⇄ 🦞 Gumclaw
+    <div className="cp-phone">
+      {/* status / title bar */}
+      <header className="cp-appbar">
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          {tab === "chat" ? (
+            <span style={{ fontWeight: 800, fontSize: 17, letterSpacing: "-0.01em" }}>
+              ⌘ <span style={{ color: "var(--dim)" }}>×</span>{" "}
+              <span style={{ color: "var(--gumclaw)" }}>🦞</span>
             </span>
-          </div>
+          ) : (
+            <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em" }}>
+              {titles[tab]}
+            </span>
+          )}
+          {tab === "chat" && (
+            <span className="mono" style={{ fontSize: 11, color: "var(--dim)" }}>
+              control plane
+            </span>
+          )}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+          <Pill on={toolAvailable} label="ask_gumclaw" onColor="var(--gumclaw)" dimLabel="tool" />
+          {pendingCount > 0 && (
+            <span className="cp-badge" style={{ background: "var(--amb)", color: "#221a0a" }}>
+              {pendingCount}
+            </span>
+          )}
+        </div>
+      </header>
 
-          <div
-            ref={threadRef}
-            className="cp-thread"
-            style={{ flex: 1, overflowY: "auto", padding: 16, maxHeight: "62vh" }}
-          >
-            {!started && <EmptyState onStart={advance} />}
-            {steps.map((s) => (
-              <ThreadItem
-                key={`${s.id}-${s.kind}`}
-                step={s}
-                highlightLink={highlightLink}
-                onHoverLink={setHighlightLink}
-              />
-            ))}
-          </div>
+      {/* scrollable content */}
+      <main className="cp-content">
+        {tab === "health" && (
+          <HealthTab
+            pendingCount={pendingCount}
+            progress={cursor}
+            total={total}
+            onOpenChat={() => setTab("chat")}
+            onOpenEvents={() => setTab("events")}
+          />
+        )}
 
-          {/* composer / controls */}
-          <div
-            style={{
-              borderTop: "1px solid var(--line)",
-              padding: 12,
-              background: "var(--panel2)",
-              display: "flex",
-              gap: 8,
-              flexWrap: "wrap",
-              alignItems: "center",
-            }}
-          >
-            {!started ? (
-              <button onClick={advance} style={btnPrimary}>
-                ▶ Start demo
-              </button>
-            ) : (
-              <>
-                <button
-                  onClick={() => setPlaying((p) => !p)}
-                  style={playing ? btnGhost : btnPrimary}
-                  disabled={done}
-                >
-                  {playing ? "⏸ Pause" : done ? "✓ Complete" : "▶ Autoplay"}
-                </button>
-                <button onClick={advance} style={btnGhost} disabled={done || playing}>
-                  Step →
-                </button>
-              </>
-            )}
+        {tab === "chat" && (
+          <ChatTab
+            steps={steps}
+            started={started}
+            done={done}
+            playing={playing}
+            toolAvailable={toolAvailable}
+            threadRef={threadRef}
+            highlightLink={highlightLink}
+            setHighlightLink={setHighlightLink}
+            onStart={advance}
+            onAdvance={advance}
+            onTogglePlay={() => setPlaying((p) => !p)}
+            onAskGumclaw={askGumclaw}
+            onReset={reset}
+          />
+        )}
 
-            <button
-              onClick={askGumclaw}
-              style={toolAvailable ? btnGumclaw : btnGumclawDim}
-              title={
-                toolAvailable
-                  ? "ask_gumclaw is live for this turn"
-                  : "becomes a real tool when the task needs it"
-              }
-            >
-              🦞 Ask Gumclaw
-              {toolAvailable && (
-                <span style={{ marginLeft: 6, fontSize: 10, opacity: 0.8 }}>
-                  ● tool live
-                </span>
-              )}
-            </button>
-
-            <div style={{ flex: 1 }} />
-            <button onClick={reset} style={btnText}>
-              ↺ Reset
-            </button>
-          </div>
-        </section>
-
-        {/* RIGHT RAIL */}
-        <aside style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-          <ApprovalsPanel
+        {tab === "events" && (
+          <EventsTab
             approvals={approvals}
             onResolve={resolveApproval}
             onHoverLink={setHighlightLink}
-          />
-          <TelegramPanel
             onSteer={fireTelegramSteer}
             steered={steered}
             started={started}
+            steps={steps}
           />
-        </aside>
+        )}
+
+        {tab === "settings" && <SettingsTab onReset={reset} />}
+      </main>
+
+      {/* bottom tab bar */}
+      <nav className="cp-tabbar">
+        <TabButton tab="health" active={tab} onClick={setTab} glyph="❤️" label="Health" />
+        <TabButton tab="chat" active={tab} onClick={setTab} glyph="💬" label="Chat" />
+        <TabButton
+          tab="events"
+          active={tab}
+          onClick={setTab}
+          glyph="🔔"
+          label="Events"
+          badge={pendingCount}
+        />
+        <TabButton tab="settings" active={tab} onClick={setTab} glyph="⚙️" label="Settings" />
+      </nav>
+    </div>
+  );
+}
+
+/* ===================== TAB BAR ===================== */
+
+function TabButton({
+  tab,
+  active,
+  onClick,
+  glyph,
+  label,
+  badge,
+}: {
+  tab: Tab;
+  active: Tab;
+  onClick: (t: Tab) => void;
+  glyph: string;
+  label: string;
+  badge?: number;
+}) {
+  const on = active === tab;
+  return (
+    <button
+      onClick={() => onClick(tab)}
+      className="cp-tabbtn"
+      style={{ color: on ? "var(--codex)" : "var(--dim)" }}
+    >
+      <span style={{ position: "relative", fontSize: 20, lineHeight: 1, filter: on ? "none" : "grayscale(0.5) opacity(0.7)" }}>
+        {glyph}
+        {badge && badge > 0 ? (
+          <span className="cp-badge cp-badge-float">{badge}</span>
+        ) : null}
+      </span>
+      <span style={{ fontSize: 10.5, fontWeight: on ? 700 : 500 }}>{label}</span>
+    </button>
+  );
+}
+
+/* ===================== HEALTH TAB ===================== */
+
+function HealthTab({
+  pendingCount,
+  progress,
+  total,
+  onOpenChat,
+  onOpenEvents,
+}: {
+  pendingCount: number;
+  progress: number;
+  total: number;
+  onOpenChat: () => void;
+  onOpenEvents: () => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 8 }}>
+      <div className="mono" style={{ fontSize: 11, color: "var(--dim)", marginTop: 2 }}>
+        Tuesday, Jun 2 · operational vitals
+      </div>
+
+      {/* activity rings hero */}
+      <Card>
+        <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
+          <ActivityRings
+            rings={[
+              { value: 0.95, color: "var(--gumclaw)" },
+              { value: 0.78, color: "var(--codex)" },
+              { value: 0.42, color: "var(--grn)" },
+            ]}
+          />
+          <div style={{ display: "flex", flexDirection: "column", gap: 9 }}>
+            <RingLegend color="var(--gumclaw)" label="Risk automated" value="95%" />
+            <RingLegend color="var(--codex)" label="Tickets auto-handled" value="78%" />
+            <RingLegend color="var(--grn)" label="Escalated to human" value="6" />
+          </div>
+        </div>
+      </Card>
+
+      {/* vitals grid */}
+      <div className="cp-vitals">
+        <Vital glyph="🛡️" tint="var(--gumclaw)" value="$1.84k" label="Refunds issued today" sub="23 of 24 · 1 held for fraud" />
+        <Vital glyph="🎫" tint="var(--codex)" value="142" label="Support tickets" sub="111 auto-replied · 31 open" />
+        <Vital
+          glyph="⏳"
+          tint={pendingCount > 0 ? "var(--amb)" : "var(--grn)"}
+          value={String(pendingCount)}
+          label="Approvals pending"
+          sub={pendingCount > 0 ? "tap to review" : "all clear"}
+          onClick={onOpenEvents}
+        />
+        <Vital glyph="🚩" tint="var(--red)" value="1" label="Fraud holds" sub="r***@proton.me · review" />
+        <Vital glyph="🤖" tint="var(--grn)" value="2 / 2" label="Agents online" sub="Codex ⌘ · Gumclaw 🦞" />
+        <Vital glyph="💸" tint="var(--ink)" value="$20.7M" label="GMV protected (2025)" sub="up from $17.8M" />
+      </div>
+
+      {/* active task strip */}
+      <Card onClick={onOpenChat}>
+        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+          <span style={{ fontSize: 22 }}>💬</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700 }}>
+              Active thread · GUMROAD-2271
+            </div>
+            <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>
+              duplicate-charge fix · Codex ⇄ Gumclaw handoff
+            </div>
+          </div>
+          <div style={{ textAlign: "right" }}>
+            <div className="mono" style={{ fontSize: 11, color: "var(--codex)" }}>
+              {progress}/{total}
+            </div>
+            <div style={{ fontSize: 18, color: "var(--dim)" }}>›</div>
+          </div>
+        </div>
+      </Card>
+
+      <div className="mono" style={{ fontSize: 10.5, color: "var(--dim)", textAlign: "center", paddingTop: 2 }}>
+        prototype · numbers illustrative
       </div>
     </div>
   );
 }
 
-/* ---------- sub-components ---------- */
-
-function TopBar({
-  pendingCount,
-  toolAvailable,
-  progress,
-  total,
+function ActivityRings({
+  rings,
 }: {
-  pendingCount: number;
-  toolAvailable: boolean;
-  progress: number;
-  total: number;
+  rings: { value: number; color: string }[];
+}) {
+  const size = 116;
+  const stroke = 11;
+  const gap = 5;
+  const cx = size / 2;
+  const cy = size / 2;
+  return (
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flexShrink: 0 }}>
+      {rings.map((r, i) => {
+        const radius = cx - stroke / 2 - i * (stroke + gap);
+        const circ = 2 * Math.PI * radius;
+        return (
+          <g key={i} transform={`rotate(-90 ${cx} ${cy})`}>
+            <circle cx={cx} cy={cy} r={radius} fill="none" stroke="var(--line)" strokeWidth={stroke} />
+            <circle
+              cx={cx}
+              cy={cy}
+              r={radius}
+              fill="none"
+              stroke={r.color}
+              strokeWidth={stroke}
+              strokeLinecap="round"
+              strokeDasharray={circ}
+              strokeDashoffset={circ * (1 - r.value)}
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function RingLegend({ color, label, value }: { color: string; label: string; value: string }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <span style={{ width: 9, height: 9, borderRadius: 999, background: color, flexShrink: 0 }} />
+      <span style={{ fontSize: 12.5, color: "var(--mut)" }}>{label}</span>
+      <span style={{ fontSize: 13.5, fontWeight: 800, color }}>{value}</span>
+    </div>
+  );
+}
+
+function Vital({
+  glyph,
+  tint,
+  value,
+  label,
+  sub,
+  onClick,
+}: {
+  glyph: string;
+  tint: string;
+  value: string;
+  label: string;
+  sub: string;
+  onClick?: () => void;
 }) {
   return (
-    <header
-      className="cp-topbar"
+    <div
+      onClick={onClick}
+      className="cp-vital"
+      style={{ cursor: onClick ? "pointer" : "default" }}
+    >
+      <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 7 }}>
+        <span style={{ fontSize: 15 }}>{glyph}</span>
+        <span className="mono" style={{ fontSize: 10.5, color: "var(--mut)", textTransform: "uppercase", letterSpacing: ".03em" }}>
+          {label}
+        </span>
+      </div>
+      <div style={{ fontSize: 23, fontWeight: 800, color: tint, letterSpacing: "-0.02em" }}>
+        {value}
+      </div>
+      <div className="mono" style={{ fontSize: 10.5, color: "var(--dim)", marginTop: 3 }}>
+        {sub}
+      </div>
+    </div>
+  );
+}
+
+/* ===================== CHAT TAB ===================== */
+
+function ChatTab({
+  steps,
+  started,
+  done,
+  playing,
+  toolAvailable,
+  threadRef,
+  highlightLink,
+  setHighlightLink,
+  onStart,
+  onAdvance,
+  onTogglePlay,
+  onAskGumclaw,
+  onReset,
+}: {
+  steps: Step[];
+  started: boolean;
+  done: boolean;
+  playing: boolean;
+  toolAvailable: boolean;
+  threadRef: React.RefObject<HTMLDivElement | null>;
+  highlightLink: number | null;
+  setHighlightLink: (id: number | null) => void;
+  onStart: () => void;
+  onAdvance: () => void;
+  onTogglePlay: () => void;
+  onAskGumclaw: () => void;
+  onReset: () => void;
+}) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
+      <div ref={threadRef} style={{ flex: 1 }}>
+        {!started && <EmptyState onStart={onStart} />}
+        {steps.map((s) => (
+          <ThreadItem
+            key={`${s.id}-${s.kind}`}
+            step={s}
+            highlightLink={highlightLink}
+            onHoverLink={setHighlightLink}
+          />
+        ))}
+      </div>
+
+      {/* sticky composer */}
+      <div className="cp-composer">
+        {!started ? (
+          <button onClick={onStart} style={{ ...btnPrimary, flex: 1 }}>
+            ▶ Start demo
+          </button>
+        ) : (
+          <>
+            <button onClick={onTogglePlay} style={playing ? btnGhost : btnPrimary} disabled={done}>
+              {playing ? "⏸" : done ? "✓" : "▶"}
+            </button>
+            <button onClick={onAdvance} style={btnGhost} disabled={done || playing}>
+              Step →
+            </button>
+          </>
+        )}
+        <button onClick={onAskGumclaw} style={toolAvailable ? btnGumclaw : btnGumclawDim}>
+          🦞 Ask
+        </button>
+        <div style={{ flex: 1 }} />
+        <button onClick={onReset} style={btnText}>
+          ↺
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* ===================== EVENTS TAB ===================== */
+
+function EventsTab({
+  approvals,
+  onResolve,
+  onHoverLink,
+  onSteer,
+  steered,
+  started,
+  steps,
+}: {
+  approvals: Approval[];
+  onResolve: (id: number, s: "approved" | "denied") => void;
+  onHoverLink: (id: number | null) => void;
+  onSteer: () => void;
+  steered: boolean;
+  started: boolean;
+  steps: Step[];
+}) {
+  const notifs = steps
+    .filter((s) => s.kind === "handoff" || s.kind === "callback" || s.kind === "tool_register" || s.kind === "telegram")
+    .slice(-6)
+    .reverse();
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <SectionLabel>Approvals · one queue, both agents</SectionLabel>
+      <ApprovalsPanel approvals={approvals} onResolve={onResolve} onHoverLink={onHoverLink} />
+
+      <SectionLabel>Telegram control plane</SectionLabel>
+      <TelegramPanel onSteer={onSteer} steered={steered} started={started} />
+
+      <SectionLabel>Activity</SectionLabel>
+      <Card>
+        {notifs.length === 0 ? (
+          <div style={{ fontSize: 12.5, color: "var(--dim)", textAlign: "center", padding: "10px 4px" }}>
+            No events yet. Handoffs, callbacks, and tool injections show up here.
+          </div>
+        ) : (
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {notifs.map((s) => (
+              <div key={`${s.id}-${s.kind}`} style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
+                <span style={{ fontSize: 15 }}>
+                  {s.kind === "handoff" ? "⌘→🦞" : s.kind === "callback" ? "🦞→⌘" : s.kind === "telegram" ? "✈️" : "🧩"}
+                </span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div className="mono" style={{ fontSize: 10.5, color: "var(--mut)" }}>
+                    {s.title ?? s.kind}
+                  </div>
+                  <div style={{ fontSize: 12.5, color: "var(--ink)" }}>{s.body}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Card>
+    </div>
+  );
+}
+
+/* ===================== SETTINGS TAB ===================== */
+
+function SettingsTab({ onReset }: { onReset: () => void }) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <SectionLabel>Connected</SectionLabel>
+      <Card>
+        <SettingRow glyph="⌘" name="Codex" detail="SWE agent · --full-auto" status="online" />
+        <Divider />
+        <SettingRow glyph="🦞" name="Gumclaw" detail="ops agent · risk + support" status="online" />
+        <Divider />
+        <SettingRow glyph="✈️" name="Telegram" detail="@gumclaw_bot · control plane" status="online" />
+      </Card>
+
+      <SectionLabel>Automation</SectionLabel>
+      <Card>
+        <ToggleRow label="Require approval for real-money side-effects" on />
+        <Divider />
+        <ToggleRow label="Auto-hold refunds over $200" on />
+        <Divider />
+        <ToggleRow label="Autoplay demo scenario" on={false} />
+      </Card>
+
+      <SectionLabel>Demo</SectionLabel>
+      <Card>
+        <button onClick={onReset} style={{ ...btnText, color: "var(--red)", width: "100%", textAlign: "left", padding: "4px 0" }}>
+          ↺ Reset scenario
+        </button>
+      </Card>
+
+      <div className="mono" style={{ fontSize: 10.5, color: "var(--dim)", textAlign: "center" }}>
+        Codex × Gumclaw control plane · prototype v0.2
+      </div>
+    </div>
+  );
+}
+
+function SettingRow({ glyph, name, detail, status }: { glyph: string; name: string; detail: string; status: "online" | "off" }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "4px 0" }}>
+      <span style={{ fontSize: 18 }}>{glyph}</span>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 13.5, fontWeight: 600 }}>{name}</div>
+        <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>{detail}</div>
+      </div>
+      <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+        <span style={{ width: 7, height: 7, borderRadius: 999, background: status === "online" ? "var(--grn)" : "var(--dim)" }} />
+        <span className="mono" style={{ fontSize: 10.5, color: status === "online" ? "var(--grn)" : "var(--dim)" }}>
+          {status}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function ToggleRow({ label, on }: { label: string; on: boolean }) {
+  const [v, setV] = useState(on);
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "4px 0" }}>
+      <div style={{ flex: 1, fontSize: 13 }}>{label}</div>
+      <button
+        onClick={() => setV((x) => !x)}
+        style={{
+          width: 42,
+          height: 25,
+          borderRadius: 999,
+          border: "none",
+          background: v ? "var(--grn)" : "var(--line2)",
+          position: "relative",
+          transition: "background .15s",
+          flexShrink: 0,
+        }}
+      >
+        <span
+          style={{
+            position: "absolute",
+            top: 3,
+            left: v ? 20 : 3,
+            width: 19,
+            height: 19,
+            borderRadius: 999,
+            background: "#fff",
+            transition: "left .15s",
+          }}
+        />
+      </button>
+    </div>
+  );
+}
+
+/* ===================== SHARED PRIMITIVES ===================== */
+
+function Card({ children, onClick }: { children: React.ReactNode; onClick?: () => void }) {
+  return (
+    <div
+      onClick={onClick}
       style={{
-        borderBottom: "1px solid var(--line)",
         background: "var(--panel)",
-        padding: "12px 18px",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "space-between",
-        position: "sticky",
-        top: 0,
-        zIndex: 20,
+        border: "1px solid var(--line)",
+        borderRadius: 16,
+        padding: 14,
+        cursor: onClick ? "pointer" : "default",
       }}
     >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <span style={{ fontWeight: 800, letterSpacing: "-0.01em", fontSize: 16 }}>
-          ⌘ Codex <span style={{ color: "var(--dim)" }}>×</span>{" "}
-          <span style={{ color: "var(--gumclaw)" }}>🦞 Gumclaw</span>
-        </span>
-        <span
-          className="mono"
-          style={{ fontSize: 11, color: "var(--dim)", paddingTop: 2 }}
-        >
-          control plane · prototype
-        </span>
-      </div>
-      <div className="cp-topbar-pills" style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <Pill
-          on={toolAvailable}
-          label="ask_gumclaw"
-          onColor="var(--gumclaw)"
-          dimLabel="dynamic tool"
-        />
-        <Pill
-          on={pendingCount > 0}
-          label={`${pendingCount} approval${pendingCount === 1 ? "" : "s"}`}
-          onColor="var(--amb)"
-          dimLabel="approvals"
-        />
-        <span className="mono" style={{ fontSize: 11, color: "var(--dim)" }}>
-          {progress}/{total}
-        </span>
-      </div>
-    </header>
+      {children}
+    </div>
   );
+}
+
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="mono"
+      style={{ fontSize: 11, color: "var(--mut)", textTransform: "uppercase", letterSpacing: ".05em", marginTop: 2 }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Divider() {
+  return <div style={{ height: 1, background: "var(--line)", margin: "8px 0" }} />;
 }
 
 function Pill({
@@ -361,15 +701,15 @@ function Pill({
     <span
       className="mono"
       style={{
-        fontSize: 11,
-        padding: "3px 9px",
+        fontSize: 10.5,
+        padding: "3px 8px",
         borderRadius: 999,
         border: "1px solid var(--line2)",
         color: on ? onColor : "var(--dim)",
         background: on ? "var(--panel3)" : "transparent",
         display: "inline-flex",
         alignItems: "center",
-        gap: 6,
+        gap: 5,
       }}
     >
       <span
@@ -390,8 +730,7 @@ function EmptyState({ onStart }: { onStart: () => void }) {
   return (
     <div
       style={{
-        height: "100%",
-        minHeight: 360,
+        minHeight: 380,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
@@ -399,28 +738,18 @@ function EmptyState({ onStart }: { onStart: () => void }) {
         textAlign: "center",
         color: "var(--mut)",
         gap: 14,
+        padding: "0 6px",
       }}
     >
       <div style={{ fontSize: 34 }}>⌘ ⇄ 🦞</div>
-      <div style={{ maxWidth: 420, fontSize: 14 }}>
+      <div style={{ maxWidth: 320, fontSize: 14 }}>
         One linked thread. Codex writes the code; Gumclaw makes the operational
-        calls. Handoffs are first-class events, side-effects are approved in one
-        place, and you can steer it all from Telegram.
+        calls. Handoffs are first-class events and side-effects are approved in
+        the Events tab.
       </div>
-      <button
-        onClick={onStart}
-        style={{
-          ...btnPrimary,
-          fontSize: 15,
-          padding: "12px 26px",
-          marginTop: 4,
-        }}
-      >
+      <button onClick={onStart} style={{ ...btnPrimary, fontSize: 15, padding: "12px 26px", marginTop: 4 }}>
         ▶ Start demo
       </button>
-      <div className="mono" style={{ fontSize: 12, color: "var(--dim)" }}>
-        walks a real scenario end to end
-      </div>
     </div>
   );
 }
@@ -438,7 +767,6 @@ function ThreadItem({
     highlightLink != null &&
     (step.id === highlightLink || step.linkedTo === highlightLink);
 
-  // special event renderers
   if (step.kind === "handoff" || step.kind === "callback") {
     const toGumclaw = step.kind === "handoff";
     return (
@@ -494,10 +822,7 @@ function ThreadItem({
       >
         <span style={{ fontSize: 15 }}>🧩</span>
         <div>
-          <div
-            className="mono"
-            style={{ fontSize: 11, color: "var(--gumclaw)", marginBottom: 2 }}
-          >
+          <div className="mono" style={{ fontSize: 11, color: "var(--gumclaw)", marginBottom: 2 }}>
             tool injected: {step.title}() · {step.meta}
           </div>
           <div style={{ fontSize: 13, color: "var(--mut)" }}>{step.body}</div>
@@ -522,10 +847,7 @@ function ThreadItem({
         >
           <span style={{ fontSize: 16 }}>✈️</span>
           <div style={{ flex: 1 }}>
-            <div
-              className="mono"
-              style={{ fontSize: 11, color: "var(--tg)", marginBottom: 3 }}
-            >
+            <div className="mono" style={{ fontSize: 11, color: "var(--tg)", marginBottom: 3 }}>
               {step.title}
             </div>
             <div style={{ fontSize: 13.5, color: "var(--ink)" }}>“{step.body}”</div>
@@ -538,7 +860,6 @@ function ThreadItem({
     );
   }
 
-  // standard chat bubble (user / codex / gumclaw / codex_tool / gumclaw_action)
   const isTool = step.kind === "codex_tool" || step.kind === "gumclaw_action";
   const a = ACTOR_META[step.actor];
   return (
@@ -572,23 +893,10 @@ function ThreadItem({
         {a.glyph}
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            marginBottom: 3,
-          }}
-        >
-          <span style={{ fontSize: 12.5, fontWeight: 700, color: a.color }}>
-            {a.name}
-          </span>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: a.color }}>{a.name}</span>
           {step.linkedTo && (
-            <span
-              className="mono"
-              style={{ fontSize: 10, color: "var(--amb)" }}
-              title="linked transcript reference"
-            >
+            <span className="mono" style={{ fontSize: 10, color: "var(--amb)" }} title="linked transcript reference">
               ↳ linked #{step.linkedTo}
             </span>
           )}
@@ -616,13 +924,11 @@ function ThreadItem({
             </span>
             {step.title}
             {step.body && (
-              <div style={{ color: "var(--mut)", marginTop: 5, fontSize: 12 }}>
-                {step.body}
-              </div>
+              <div style={{ color: "var(--mut)", marginTop: 5, fontSize: 12 }}>{step.body}</div>
             )}
             {step.approval && (
               <div style={{ color: "var(--amb)", marginTop: 6, fontSize: 11 }}>
-                ⏳ waiting on approval (see right rail)
+                ⏳ waiting on approval (Events tab)
               </div>
             )}
           </div>
@@ -646,125 +952,79 @@ function ApprovalsPanel({
   const riskColor = (r: string) =>
     r === "high" ? "var(--red)" : r === "medium" ? "var(--amb)" : "var(--grn)";
   return (
-    <div
-      style={{
-        background: "var(--panel)",
-        border: "1px solid var(--line)",
-        borderRadius: 14,
-        overflow: "hidden",
-      }}
-    >
-      <div
-        style={{
-          padding: "12px 14px",
-          borderBottom: "1px solid var(--line)",
-          background: "var(--panel2)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-        }}
-      >
-        <span style={{ fontWeight: 700, fontSize: 13 }}>Approvals</span>
-        <span className="mono" style={{ fontSize: 11, color: "var(--dim)" }}>
-          one queue · both agents
-        </span>
-      </div>
-      <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
-        {approvals.length === 0 && (
-          <div style={{ fontSize: 12.5, color: "var(--dim)", padding: "16px 4px", textAlign: "center" }}>
-            No approvals yet. Codex commands and Gumclaw side-effects both land
-            here.
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      {approvals.length === 0 && (
+        <Card>
+          <div style={{ fontSize: 12.5, color: "var(--dim)", padding: "10px 4px", textAlign: "center" }}>
+            No approvals yet. Codex commands and Gumclaw side-effects both land here.
           </div>
-        )}
-        {approvals.map((a) => {
-          const src = ACTOR_META[a.source];
-          return (
-            <div
-              key={a.stepId}
-              onMouseEnter={() => onHoverLink(a.stepId)}
-              onMouseLeave={() => onHoverLink(null)}
-              style={{
-                border: "1px solid var(--line2)",
-                borderRadius: 10,
-                padding: 11,
-                background: "var(--panel2)",
-                opacity: a.status === "pending" ? 1 : 0.6,
-              }}
-            >
-              <div
+        </Card>
+      )}
+      {approvals.map((a) => {
+        const src = ACTOR_META[a.source];
+        return (
+          <div
+            key={a.stepId}
+            onMouseEnter={() => onHoverLink(a.stepId)}
+            onMouseLeave={() => onHoverLink(null)}
+            style={{
+              border: "1px solid var(--line2)",
+              borderRadius: 12,
+              padding: 12,
+              background: "var(--panel)",
+              opacity: a.status === "pending" ? 1 : 0.6,
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
+              <span className="mono" style={{ fontSize: 10, color: src.color, fontWeight: 700 }}>
+                {src.glyph} {src.name}
+              </span>
+              <span
+                className="mono"
                 style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  marginBottom: 6,
+                  fontSize: 9.5,
+                  color: riskColor(a.risk),
+                  border: `1px solid ${riskColor(a.risk)}`,
+                  borderRadius: 999,
+                  padding: "1px 6px",
+                  textTransform: "uppercase",
                 }}
               >
+                {a.risk}
+              </span>
+              <div style={{ flex: 1 }} />
+              {a.status !== "pending" && (
                 <span
                   className="mono"
-                  style={{ fontSize: 10, color: src.color, fontWeight: 700 }}
+                  style={{ fontSize: 10, color: a.status === "approved" ? "var(--grn)" : "var(--red)" }}
                 >
-                  {src.glyph} {src.name}
+                  {a.status === "approved" ? "✓ approved" : "✕ denied"}
                 </span>
-                <span
-                  className="mono"
-                  style={{
-                    fontSize: 9.5,
-                    color: riskColor(a.risk),
-                    border: `1px solid ${riskColor(a.risk)}`,
-                    borderRadius: 999,
-                    padding: "1px 6px",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {a.risk}
-                </span>
-                <div style={{ flex: 1 }} />
-                {a.status !== "pending" && (
-                  <span
-                    className="mono"
-                    style={{
-                      fontSize: 10,
-                      color: a.status === "approved" ? "var(--grn)" : "var(--red)",
-                    }}
-                  >
-                    {a.status === "approved" ? "✓ approved" : "✕ denied"}
-                  </span>
-                )}
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3 }}>
-                {a.label}
-              </div>
-              <div className="mono" style={{ fontSize: 11, color: "var(--mut)", marginBottom: 9 }}>
-                {a.detail}
-              </div>
-              {a.status === "pending" && (
-                <div style={{ display: "flex", gap: 7 }}>
-                  <button
-                    onClick={() => onResolve(a.stepId, "approved")}
-                    style={{
-                      ...btnTiny,
-                      color: "var(--grn)",
-                      borderColor: "var(--grn)",
-                    }}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    onClick={() => onResolve(a.stepId, "denied")}
-                    style={{
-                      ...btnTiny,
-                      color: "var(--red)",
-                      borderColor: "var(--line2)",
-                    }}
-                  >
-                    Deny
-                  </button>
-                </div>
               )}
             </div>
-          );
-        })}
-      </div>
+            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3 }}>{a.label}</div>
+            <div className="mono" style={{ fontSize: 11, color: "var(--mut)", marginBottom: 9 }}>
+              {a.detail}
+            </div>
+            {a.status === "pending" && (
+              <div style={{ display: "flex", gap: 7 }}>
+                <button
+                  onClick={() => onResolve(a.stepId, "approved")}
+                  style={{ ...btnTiny, color: "var(--grn)", borderColor: "var(--grn)", flex: 1 }}
+                >
+                  Approve
+                </button>
+                <button
+                  onClick={() => onResolve(a.stepId, "denied")}
+                  style={{ ...btnTiny, color: "var(--red)", borderColor: "var(--line2)", flex: 1 }}
+                >
+                  Deny
+                </button>
+              </div>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -779,64 +1039,42 @@ function TelegramPanel({
   started: boolean;
 }) {
   return (
-    <div
-      style={{
-        background: "var(--panel)",
-        border: "1px solid var(--line)",
-        borderRadius: 14,
-        overflow: "hidden",
-      }}
-    >
+    <Card>
+      <div style={{ fontSize: 12.5, color: "var(--mut)", marginBottom: 12 }}>
+        You talk here, it steers Codex there. Send a directive mid-run and both
+        agents re-plan on the same thread.
+      </div>
       <div
         style={{
-          padding: "12px 14px",
-          borderBottom: "1px solid var(--line)",
-          background: "var(--panel2)",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
+          background: "#0d1a22",
+          border: "1px solid var(--line2)",
+          borderRadius: 10,
+          padding: 10,
+          marginBottom: 11,
         }}
       >
-        <span style={{ fontSize: 14 }}>✈️</span>
-        <span style={{ fontWeight: 700, fontSize: 13 }}>Telegram control plane</span>
-      </div>
-      <div style={{ padding: 13 }}>
-        <div style={{ fontSize: 12.5, color: "var(--mut)", marginBottom: 12 }}>
-          You talk here, it steers Codex there. Send a directive mid-run and both
-          agents re-plan on the same thread.
+        <div className="mono" style={{ fontSize: 10, color: "var(--tg)", marginBottom: 4 }}>
+          @gumclaw_bot
         </div>
-        <div
-          style={{
-            background: "#0d1a22",
-            border: "1px solid var(--line2)",
-            borderRadius: 10,
-            padding: 10,
-            marginBottom: 11,
-          }}
-        >
-          <div className="mono" style={{ fontSize: 10, color: "var(--tg)", marginBottom: 4 }}>
-            @gumclaw_bot
-          </div>
-          <div style={{ fontSize: 12.5, color: steered ? "var(--ink)" : "var(--dim)" }}>
-            {steered
-              ? "“hold all refunds over $200 for my eyes — just queue them”"
-              : "draft: hold all refunds over $200 for my eyes…"}
-          </div>
+        <div style={{ fontSize: 12.5, color: steered ? "var(--ink)" : "var(--dim)" }}>
+          {steered
+            ? "“hold all refunds over $200 for my eyes — just queue them”"
+            : "draft: hold all refunds over $200 for my eyes…"}
         </div>
-        <button
-          onClick={onSteer}
-          disabled={!started || steered}
-          style={{
-            ...btnTg,
-            opacity: !started || steered ? 0.5 : 1,
-            cursor: !started || steered ? "default" : "pointer",
-            width: "100%",
-          }}
-        >
-          {steered ? "✓ steering applied" : "✈️ Send & steer Codex"}
-        </button>
       </div>
-    </div>
+      <button
+        onClick={onSteer}
+        disabled={!started || steered}
+        style={{
+          ...btnTg,
+          opacity: !started || steered ? 0.5 : 1,
+          cursor: !started || steered ? "default" : "pointer",
+          width: "100%",
+        }}
+      >
+        {steered ? "✓ steering applied" : "✈️ Send & steer Codex"}
+      </button>
+    </Card>
   );
 }
 
@@ -844,8 +1082,8 @@ function TelegramPanel({
 const btnBase: React.CSSProperties = {
   fontSize: 13,
   fontWeight: 600,
-  borderRadius: 9,
-  padding: "9px 14px",
+  borderRadius: 10,
+  padding: "10px 14px",
   border: "1px solid var(--line2)",
   transition: "transform .1s, background .15s",
 };
@@ -855,11 +1093,7 @@ const btnPrimary: React.CSSProperties = {
   color: "#06101f",
   border: "1px solid var(--codex)",
 };
-const btnGhost: React.CSSProperties = {
-  ...btnBase,
-  background: "var(--panel3)",
-  color: "var(--ink)",
-};
+const btnGhost: React.CSSProperties = { ...btnBase, background: "var(--panel3)", color: "var(--ink)" };
 const btnGumclaw: React.CSSProperties = {
   ...btnBase,
   background: "var(--gumclaw)",
@@ -881,8 +1115,8 @@ const btnText: React.CSSProperties = {
 const btnTiny: React.CSSProperties = {
   fontSize: 11.5,
   fontWeight: 700,
-  borderRadius: 7,
-  padding: "5px 11px",
+  borderRadius: 8,
+  padding: "7px 11px",
   border: "1px solid var(--line2)",
   background: "var(--panel3)",
 };
