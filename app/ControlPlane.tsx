@@ -48,7 +48,7 @@ const ACTOR_META: Record<
 };
 
 export default function ControlPlane() {
-  const [tab, setTab] = useState<Tab>("health");
+  const [tab, setTab] = useState<Tab>("approvals");
 
   // ---- chat demo state (lifted to the shell so it survives tab switches) ----
   const [steps, setSteps] = useState<Step[]>([]);
@@ -141,6 +141,8 @@ export default function ControlPlane() {
   };
 
   const pendingCount = approvals.filter((a) => a.status === "pending").length;
+  // tab/appbar badge reflects the live demo pending + the seeded unread inbox
+  const inboxBadge = pendingCount + SEED_UNREAD_COUNT;
   const started = steps.length > 0;
   const done = cursor >= total;
 
@@ -176,9 +178,9 @@ export default function ControlPlane() {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Pill on={toolAvailable} label="ask_gumclaw" onColor="var(--gumclaw)" dimLabel="tool" />
-          {pendingCount > 0 && (
+          {inboxBadge > 0 && (
             <span className="cp-badge" style={{ background: "var(--amb)", color: "#221a0a" }}>
-              {pendingCount}
+              {inboxBadge}
             </span>
           )}
         </div>
@@ -234,7 +236,7 @@ export default function ControlPlane() {
       <nav className="cp-tabbar">
         <TabButton tab="health" active={tab} onClick={setTab} label="Health" />
         <TabButton tab="chat" active={tab} onClick={setTab} label="Chat" />
-        <TabButton tab="approvals" active={tab} onClick={setTab} label="Approvals" badge={pendingCount} />
+        <TabButton tab="approvals" active={tab} onClick={setTab} label="Approvals" badge={inboxBadge} />
         <TabButton tab="feed" active={tab} onClick={setTab} label="Feed" />
         <TabButton tab="settings" active={tab} onClick={setTab} label="Settings" />
       </nav>
@@ -500,6 +502,122 @@ function ChatTab({
 
 /* ===================== APPROVALS TAB (backed by GitHub) ===================== */
 
+type Item = {
+  id: number;
+  source: "codex" | "gumclaw";
+  icon: IconName;
+  title: string;
+  context: string; // repo / dashboard / thread the action came from
+  detail: string;
+  risk: "low" | "medium" | "high";
+  amount?: string;
+  when: string;
+  status: "pending" | "approved" | "denied";
+  unread: boolean;
+};
+
+// A realistic standing review inbox — PR sign-offs (Codex) + operational
+// side-effects (Gumclaw), the two things that actually need a human yes/no.
+const SEED_APPROVALS: Item[] = [
+  {
+    id: 9001,
+    source: "gumclaw",
+    icon: "dollar",
+    title: "Issue 23 refunds — $1,847.12",
+    context: "risk · GUMROAD-2271 · duplicate charge",
+    detail:
+      "23 confirmed duplicate charges, idempotent refund. 1 account (r***@proton.me) excluded → fraud review. Real money movement.",
+    risk: "high",
+    amount: "$1,847.12",
+    when: "2m",
+    status: "pending",
+    unread: true,
+  },
+  {
+    id: 9002,
+    source: "codex",
+    icon: "github",
+    title: "Merge PR #5431 — charge idempotency key",
+    context: "antiwork/gumroad · CI green · Bugbot ✓",
+    detail:
+      "One-line fix + regression test. 70/70 checks pass. Adds idempotency key to ChargeService#charge! so a Stripe timeout can't double-charge.",
+    risk: "medium",
+    when: "4m",
+    status: "pending",
+    unread: true,
+  },
+  {
+    id: 9003,
+    source: "gumclaw",
+    icon: "flag",
+    title: "Suspend seller — counterfeit listings",
+    context: "risk queue · 4 chargebacks / 30d",
+    detail:
+      "Seller resold licensed stock as their own; 4 disputes, $612 at risk. Recommend suspend + refund affected buyers. Balance $0 (nothing to claw back).",
+    risk: "high",
+    when: "31m",
+    status: "pending",
+    unread: true,
+  },
+  {
+    id: 9004,
+    source: "gumclaw",
+    icon: "send",
+    title: "Release held payout — $4,210",
+    context: "Stripe · seller cleared KYC",
+    detail:
+      "Payout was auto-held pending identity verification. KYC now complete, Radar score low, 0 open disputes. Safe to release the batch.",
+    risk: "medium",
+    amount: "$4,210.00",
+    when: "1h",
+    status: "pending",
+    unread: false,
+  },
+  {
+    id: 9005,
+    source: "codex",
+    icon: "github",
+    title: "Approve deploy — risk-queue cron change",
+    context: "antiwork/gumroad · Buildkite #2291",
+    detail:
+      "Shifts the daily risk sweep 30m earlier to dodge the balance-stats DB contention window. Schedule-only; no code path touched.",
+    risk: "low",
+    when: "2h",
+    status: "pending",
+    unread: false,
+  },
+  {
+    id: 9006,
+    source: "gumclaw",
+    icon: "ticket",
+    title: "Auto-reply 8 KYC remediation tickets",
+    context: "Helper · compliance queue",
+    detail:
+      "Batch the standard Stripe identity-doc reupload reply to 8 verified-pending sellers. Templated, no funds moved. Low blast radius.",
+    risk: "low",
+    when: "3h",
+    status: "approved",
+    unread: false,
+  },
+  {
+    id: 9007,
+    source: "codex",
+    icon: "github",
+    title: "Merge PR #5430 — hide empty cover",
+    context: "antiwork/gumroad · before/after attached",
+    detail:
+      "UI-only guard: public product page hides the cover strip when a product has zero previews. Screenshots posted on the PR.",
+    risk: "low",
+    when: "5h",
+    status: "approved",
+    unread: false,
+  },
+];
+
+const SEED_UNREAD_COUNT = SEED_APPROVALS.filter(
+  (i) => i.unread && i.status === "pending",
+).length;
+
 function ApprovalsTab({
   approvals,
   onResolve,
@@ -515,32 +633,197 @@ function ApprovalsTab({
   steered: boolean;
   started: boolean;
 }) {
-  const pending = approvals.filter((a) => a.status === "pending").length;
+  // seeded inbox carries its own read/status state
+  const [seed, setSeed] = useState<Item[]>(SEED_APPROVALS);
+  const [filter, setFilter] = useState<"all" | "unread">("all");
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  // fold the LIVE demo approvals (from the running scenario) into the inbox
+  const liveItems: Item[] = approvals.map((a) => ({
+    id: a.stepId,
+    source: a.source,
+    icon: a.source === "gumclaw" ? "sparkles" : "command",
+    title: a.label,
+    context: a.source === "gumclaw" ? "live thread · GUMROAD-2271" : "live thread · Codex",
+    detail: a.detail,
+    risk: a.risk,
+    when: "live",
+    status: a.status,
+    unread: a.status === "pending",
+  }));
+
+  const all = [...liveItems, ...seed];
+  const unreadCount = all.filter((i) => i.unread && i.status === "pending").length;
+  const pendingCount = all.filter((i) => i.status === "pending").length;
+  const shown = filter === "unread" ? all.filter((i) => i.unread) : all;
+
+  const resolve = (item: Item, status: "approved" | "denied") => {
+    if (item.id < 1000) {
+      onResolve(item.id, status); // live demo approval — drive shell state
+    } else {
+      setSeed((prev) => prev.map((i) => (i.id === item.id ? { ...i, status, unread: false } : i)));
+    }
+  };
+
+  const markRead = (item: Item) => {
+    if (item.id >= 1000) setSeed((prev) => prev.map((i) => (i.id === item.id ? { ...i, unread: false } : i)));
+  };
+
+  const markAllRead = () => setSeed((prev) => prev.map((i) => ({ ...i, unread: false })));
+
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* inbox header — GitHub-notifications style */}
       <Card>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <Icon name="github" size={22} color="var(--ink)" />
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700 }}>GitHub review queue</div>
+            <div style={{ fontSize: 13.5, fontWeight: 700 }}>Review inbox</div>
             <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>
-              PR sign-offs + side-effect approvals · one inbox
+              {pendingCount} pending · {unreadCount} unread
             </div>
           </div>
-          <span
-            className="cp-badge"
-            style={{ background: pending > 0 ? "var(--amb)" : "var(--line2)", color: pending > 0 ? "#221a0a" : "var(--dim)" }}
-          >
-            {pending}
-          </span>
+          <button onClick={markAllRead} style={{ ...btnTiny, color: "var(--mut)", display: "inline-flex", alignItems: "center", gap: 5 }}>
+            <Icon name="check" size={12} /> Mark read
+          </button>
         </div>
       </Card>
 
-      <SectionLabel>Pending · both agents</SectionLabel>
-      <ApprovalsPanel approvals={approvals} onResolve={onResolve} onHoverLink={onHoverLink} />
+      {/* filter segmented control */}
+      <div className="cp-segment">
+        <button className={filter === "all" ? "cp-seg on" : "cp-seg"} onClick={() => setFilter("all")}>
+          All <span className="cp-seg-count">{all.length}</span>
+        </button>
+        <button className={filter === "unread" ? "cp-seg on" : "cp-seg"} onClick={() => setFilter("unread")}>
+          Unread <span className="cp-seg-count">{all.filter((i) => i.unread).length}</span>
+        </button>
+      </div>
+
+      {/* notification-style list */}
+      <div className="cp-inbox">
+        {shown.length === 0 && (
+          <div style={{ fontSize: 12.5, color: "var(--dim)", textAlign: "center", padding: "22px 4px" }}>
+            {filter === "unread" ? "Nothing unread — you're caught up." : "No items in the queue."}
+          </div>
+        )}
+        {shown.map((item) => (
+          <InboxRow
+            key={item.id}
+            item={item}
+            open={openId === item.id}
+            onToggle={() => {
+              const next = openId === item.id ? null : item.id;
+              setOpenId(next);
+              if (next != null) markRead(item);
+              if (item.id < 1000) onHoverLink(next != null ? item.id : null);
+            }}
+            onResolve={(s) => resolve(item, s)}
+          />
+        ))}
+      </div>
 
       <SectionLabel>Steer mid-review · Telegram</SectionLabel>
       <TelegramPanel onSteer={onSteer} steered={steered} started={started} />
+    </div>
+  );
+}
+
+function InboxRow({
+  item,
+  open,
+  onToggle,
+  onResolve,
+}: {
+  item: Item;
+  open: boolean;
+  onToggle: () => void;
+  onResolve: (s: "approved" | "denied") => void;
+}) {
+  const riskColor =
+    item.risk === "high" ? "var(--red)" : item.risk === "medium" ? "var(--amb)" : "var(--grn)";
+  const src = ACTOR_META[item.source];
+  const resolved = item.status !== "pending";
+  return (
+    <div className="cp-inbox-row" style={{ opacity: resolved && !open ? 0.62 : 1 }}>
+      <button className="cp-inbox-head" onClick={onToggle}>
+        {/* unread dot */}
+        <span
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: 999,
+            flexShrink: 0,
+            background: item.unread && !resolved ? "var(--codex)" : "transparent",
+          }}
+        />
+        {/* type icon */}
+        <span style={{ display: "flex", color: src.color, flexShrink: 0 }}>
+          <Icon name={item.icon} size={16} />
+        </span>
+        {/* title + context */}
+        <span style={{ flex: 1, minWidth: 0, textAlign: "left" }}>
+          <span
+            style={{
+              display: "block",
+              fontSize: 13,
+              fontWeight: item.unread && !resolved ? 700 : 600,
+              color: "var(--ink)",
+              whiteSpace: "nowrap",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+            }}
+          >
+            {item.title}
+          </span>
+          <span className="mono" style={{ display: "block", fontSize: 10.5, color: "var(--mut)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {item.context}
+          </span>
+        </span>
+        {/* right meta */}
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4, flexShrink: 0 }}>
+          {resolved ? (
+            <span className="mono" style={{ fontSize: 10, color: item.status === "approved" ? "var(--grn)" : "var(--red)", display: "inline-flex", alignItems: "center", gap: 3 }}>
+              <Icon name={item.status === "approved" ? "check" : "x"} size={11} />
+              {item.status}
+            </span>
+          ) : (
+            <span style={{ width: 7, height: 7, borderRadius: 999, background: riskColor }} title={`${item.risk} risk`} />
+          )}
+          <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>{item.when}</span>
+        </span>
+      </button>
+
+      {open && (
+        <div className="cp-inbox-body">
+          <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 8 }}>
+            <span className="mono" style={{ fontSize: 10, color: src.color, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <Icon name={src.icon} size={11} /> {src.name}
+            </span>
+            <span
+              className="mono"
+              style={{ fontSize: 9.5, color: riskColor, border: `1px solid ${riskColor}`, borderRadius: 999, padding: "1px 6px", textTransform: "uppercase" }}
+            >
+              {item.risk}
+            </span>
+            {item.amount && (
+              <span className="mono" style={{ fontSize: 9.5, color: "var(--ink)", border: "1px solid var(--line2)", borderRadius: 999, padding: "1px 6px" }}>
+                {item.amount}
+              </span>
+            )}
+          </div>
+          <div style={{ fontSize: 12.5, color: "var(--mut)", marginBottom: 11, lineHeight: 1.5 }}>{item.detail}</div>
+          {!resolved && (
+            <div style={{ display: "flex", gap: 7 }}>
+              <button onClick={() => onResolve("approved")} style={{ ...btnTiny, color: "var(--grn)", borderColor: "var(--grn)", flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+                <Icon name="check" size={13} /> Approve
+              </button>
+              <button onClick={() => onResolve("denied")} style={{ ...btnTiny, color: "var(--red)", borderColor: "var(--line2)", flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
+                <Icon name="x" size={13} /> Deny
+              </button>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -1124,96 +1407,6 @@ function ThreadItem({
           <div style={{ fontSize: 13.5, color: "var(--ink)" }}>{step.body}</div>
         )}
       </div>
-    </div>
-  );
-}
-
-function ApprovalsPanel({
-  approvals,
-  onResolve,
-  onHoverLink,
-}: {
-  approvals: Approval[];
-  onResolve: (id: number, s: "approved" | "denied") => void;
-  onHoverLink: (id: number | null) => void;
-}) {
-  const riskColor = (r: string) =>
-    r === "high" ? "var(--red)" : r === "medium" ? "var(--amb)" : "var(--grn)";
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      {approvals.length === 0 && (
-        <Card>
-          <div style={{ fontSize: 12.5, color: "var(--dim)", padding: "10px 4px", textAlign: "center" }}>
-            No approvals yet. Codex commands and Gumclaw side-effects both land here.
-          </div>
-        </Card>
-      )}
-      {approvals.map((a) => {
-        const src = ACTOR_META[a.source];
-        return (
-          <div
-            key={a.stepId}
-            onMouseEnter={() => onHoverLink(a.stepId)}
-            onMouseLeave={() => onHoverLink(null)}
-            style={{
-              border: "1px solid var(--line2)",
-              borderRadius: 12,
-              padding: 12,
-              background: "var(--panel)",
-              opacity: a.status === "pending" ? 1 : 0.6,
-            }}
-          >
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <span className="mono" style={{ fontSize: 10, color: src.color, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
-                <Icon name={src.icon} size={11} /> {src.name}
-              </span>
-              <span
-                className="mono"
-                style={{
-                  fontSize: 9.5,
-                  color: riskColor(a.risk),
-                  border: `1px solid ${riskColor(a.risk)}`,
-                  borderRadius: 999,
-                  padding: "1px 6px",
-                  textTransform: "uppercase",
-                }}
-              >
-                {a.risk}
-              </span>
-              <div style={{ flex: 1 }} />
-              {a.status !== "pending" && (
-                <span
-                  className="mono"
-                  style={{ fontSize: 10, color: a.status === "approved" ? "var(--grn)" : "var(--red)", display: "inline-flex", alignItems: "center", gap: 4 }}
-                >
-                  <Icon name={a.status === "approved" ? "check" : "x"} size={11} />
-                  {a.status === "approved" ? "approved" : "denied"}
-                </span>
-              )}
-            </div>
-            <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 3 }}>{a.label}</div>
-            <div className="mono" style={{ fontSize: 11, color: "var(--mut)", marginBottom: 9 }}>
-              {a.detail}
-            </div>
-            {a.status === "pending" && (
-              <div style={{ display: "flex", gap: 7 }}>
-                <button
-                  onClick={() => onResolve(a.stepId, "approved")}
-                  style={{ ...btnTiny, color: "var(--grn)", borderColor: "var(--grn)", flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}
-                >
-                  <Icon name="check" size={13} /> Approve
-                </button>
-                <button
-                  onClick={() => onResolve(a.stepId, "denied")}
-                  style={{ ...btnTiny, color: "var(--red)", borderColor: "var(--line2)", flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}
-                >
-                  <Icon name="x" size={13} /> Deny
-                </button>
-              </div>
-            )}
-          </div>
-        );
-      })}
     </div>
   );
 }

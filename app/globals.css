@@ -171,6 +171,75 @@ button {
   transition: left 0.15s;
 }
 
+/* ---------- approvals inbox ---------- */
+.cp-segment {
+  display: flex;
+  gap: 6px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  padding: 4px;
+}
+.cp-seg {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  background: transparent;
+  color: var(--dim);
+  font-size: 12.5px;
+  font-weight: 600;
+  padding: 7px 10px;
+  border-radius: 8px;
+  transition: background 0.15s, color 0.15s;
+}
+.cp-seg.on {
+  background: var(--panel3);
+  color: var(--ink);
+}
+.cp-seg-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--dim);
+  background: var(--bg);
+  border-radius: 999px;
+  padding: 1px 7px;
+}
+.cp-seg.on .cp-seg-count {
+  color: var(--codex);
+}
+.cp-inbox {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--panel);
+}
+.cp-inbox-row {
+  border-bottom: 1px solid var(--line);
+}
+.cp-inbox-row:last-child {
+  border-bottom: none;
+}
+.cp-inbox-head {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 13px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+}
+.cp-inbox-head:active {
+  background: var(--panel2);
+}
+.cp-inbox-body {
+  padding: 0 13px 13px 31px;
+}
+
 /* ---------- vitals grid ---------- */
 .cp-vitals {
   display: grid;
