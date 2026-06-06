@@ -76,12 +76,19 @@ export default function ControlPlane() {
     return () => clearTimeout(t);
   }, [playing, cursor, total, advance]);
 
-  // autoscroll
+  // autoscroll — scroll the inner box on desktop, the page on mobile
   useEffect(() => {
-    threadRef.current?.scrollTo({
-      top: threadRef.current.scrollHeight,
-      behavior: "smooth",
-    });
+    const el = threadRef.current;
+    if (!el) return;
+    const isMobile =
+      typeof window !== "undefined" && window.innerWidth <= 860;
+    if (isMobile) {
+      // inner box overflows visibly on mobile; bring the latest step into view
+      const last = el.lastElementChild as HTMLElement | null;
+      last?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } else {
+      el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    }
   }, [steps]);
 
   const resolveApproval = (stepId: number, status: "approved" | "denied") =>
@@ -145,6 +152,7 @@ export default function ControlPlane() {
       >
         {/* THREAD */}
         <section
+          className="cp-section"
           style={{
             background: "var(--panel)",
             border: "1px solid var(--line)",
@@ -190,6 +198,7 @@ export default function ControlPlane() {
 
           <div
             ref={threadRef}
+            className="cp-thread"
             style={{ flex: 1, overflowY: "auto", padding: 16, maxHeight: "62vh" }}
           >
             {!started && <EmptyState onStart={advance} />}
@@ -291,6 +300,7 @@ function TopBar({
 }) {
   return (
     <header
+      className="cp-topbar"
       style={{
         borderBottom: "1px solid var(--line)",
         background: "var(--panel)",
@@ -315,7 +325,7 @@ function TopBar({
           control plane · prototype
         </span>
       </div>
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+      <div className="cp-topbar-pills" style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <Pill
           on={toolAvailable}
           label="ask_gumclaw"

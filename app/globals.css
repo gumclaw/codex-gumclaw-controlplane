@@ -86,5 +86,26 @@ button {
 @media (max-width: 860px) {
   .cp-grid {
     grid-template-columns: 1fr !important;
+    padding: 10px !important;
+    gap: 12px !important;
+  }
+  /* On mobile, don't trap the thread in a short inner scroll box —
+     let the whole page scroll so new demo steps are obviously visible. */
+  .cp-thread {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .cp-section {
+    min-height: 0 !important;
+  }
+  .cp-topbar {
+    flex-wrap: wrap !important;
+    gap: 8px !important;
+    padding: 10px 12px !important;
+  }
+  .cp-topbar-pills {
+    width: 100%;
+    justify-content: flex-start !important;
+    flex-wrap: wrap;
   }
 }
