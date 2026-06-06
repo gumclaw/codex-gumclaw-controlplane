@@ -6,3 +6,4 @@ out
 .DS_Store
 next-env.d.ts
 _deploy.sh
+_ship.sh

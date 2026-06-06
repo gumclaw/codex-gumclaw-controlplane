@@ -17,7 +17,16 @@ type Approval = {
   status: "pending" | "approved" | "denied";
 };
 
-type Tab = "health" | "chat" | "events" | "settings";
+type Tab = "health" | "chat" | "approvals" | "events" | "settings";
+
+// Each tab is a thin native skin over a system we already run.
+const TAB_BACKING: Record<Tab, string> = {
+  health: "Metabase dashboards",
+  chat: "Telegram",
+  approvals: "GitHub",
+  events: "Crons · Hermes",
+  settings: "GitHub · Hermes",
+};
 
 const ACTOR_META: Record<
   string,
@@ -129,6 +138,7 @@ export default function ControlPlane() {
   const titles: Record<Tab, string> = {
     health: "Health",
     chat: "Codex × Gumclaw",
+    approvals: "Approvals",
     events: "Events",
     settings: "Settings",
   };
@@ -137,22 +147,22 @@ export default function ControlPlane() {
     <div className="cp-phone">
       {/* status / title bar */}
       <header className="cp-appbar">
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {tab === "chat" ? (
-            <span style={{ fontWeight: 800, fontSize: 17, letterSpacing: "-0.01em" }}>
-              ⌘ <span style={{ color: "var(--dim)" }}>×</span>{" "}
-              <span style={{ color: "var(--gumclaw)" }}>🦞</span>
-            </span>
-          ) : (
-            <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em" }}>
-              {titles[tab]}
-            </span>
-          )}
-          {tab === "chat" && (
-            <span className="mono" style={{ fontSize: 11, color: "var(--dim)" }}>
-              control plane
-            </span>
-          )}
+        <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            {tab === "chat" ? (
+              <span style={{ fontWeight: 800, fontSize: 17, letterSpacing: "-0.01em" }}>
+                ⌘ <span style={{ color: "var(--dim)" }}>×</span>{" "}
+                <span style={{ color: "var(--gumclaw)" }}>🦞</span>
+              </span>
+            ) : (
+              <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em" }}>
+                {titles[tab]}
+              </span>
+            )}
+          </div>
+          <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>
+            backed by {TAB_BACKING[tab]}
+          </span>
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Pill on={toolAvailable} label="ask_gumclaw" onColor="var(--gumclaw)" dimLabel="tool" />
@@ -172,7 +182,7 @@ export default function ControlPlane() {
             progress={cursor}
             total={total}
             onOpenChat={() => setTab("chat")}
-            onOpenEvents={() => setTab("events")}
+            onOpenEvents={() => setTab("approvals")}
           />
         )}
 
@@ -194,17 +204,18 @@ export default function ControlPlane() {
           />
         )}
 
-        {tab === "events" && (
-          <EventsTab
+        {tab === "approvals" && (
+          <ApprovalsTab
             approvals={approvals}
             onResolve={resolveApproval}
             onHoverLink={setHighlightLink}
             onSteer={fireTelegramSteer}
             steered={steered}
             started={started}
-            steps={steps}
           />
         )}
+
+        {tab === "events" && <EventsTab steps={steps} />}
 
         {tab === "settings" && <SettingsTab onReset={reset} />}
       </main>
@@ -214,13 +225,14 @@ export default function ControlPlane() {
         <TabButton tab="health" active={tab} onClick={setTab} glyph="❤️" label="Health" />
         <TabButton tab="chat" active={tab} onClick={setTab} glyph="💬" label="Chat" />
         <TabButton
-          tab="events"
+          tab="approvals"
           active={tab}
           onClick={setTab}
-          glyph="🔔"
-          label="Events"
+          glyph="✅"
+          label="Approvals"
           badge={pendingCount}
         />
+        <TabButton tab="events" active={tab} onClick={setTab} glyph="🔔" label="Events" />
         <TabButton tab="settings" active={tab} onClick={setTab} glyph="⚙️" label="Settings" />
       </nav>
     </div>
@@ -504,14 +516,15 @@ function ChatTab({
 
 /* ===================== EVENTS TAB ===================== */
 
-function EventsTab({
+/* ===================== APPROVALS TAB (backed by GitHub) ===================== */
+
+function ApprovalsTab({
   approvals,
   onResolve,
   onHoverLink,
   onSteer,
   steered,
   started,
-  steps,
 }: {
   approvals: Approval[];
   onResolve: (id: number, s: "approved" | "denied") => void;
@@ -519,26 +532,66 @@ function EventsTab({
   onSteer: () => void;
   steered: boolean;
   started: boolean;
-  steps: Step[];
 }) {
+  const pending = approvals.filter((a) => a.status === "pending").length;
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+      <Card>
+        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+          <span style={{ fontSize: 20 }}>🐙</span>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 13.5, fontWeight: 700 }}>GitHub review queue</div>
+            <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>
+              PR sign-offs + side-effect approvals · one inbox
+            </div>
+          </div>
+          <span
+            className="cp-badge"
+            style={{ background: pending > 0 ? "var(--amb)" : "var(--line2)", color: pending > 0 ? "#221a0a" : "var(--dim)" }}
+          >
+            {pending}
+          </span>
+        </div>
+      </Card>
+
+      <SectionLabel>Pending · both agents</SectionLabel>
+      <ApprovalsPanel approvals={approvals} onResolve={onResolve} onHoverLink={onHoverLink} />
+
+      <SectionLabel>Steer mid-review · Telegram</SectionLabel>
+      <TelegramPanel onSteer={onSteer} steered={steered} started={started} />
+    </div>
+  );
+}
+
+/* ===================== EVENTS TAB (backed by Crons / Hermes) ===================== */
+
+function EventsTab({ steps }: { steps: Step[] }) {
   const notifs = steps
-    .filter((s) => s.kind === "handoff" || s.kind === "callback" || s.kind === "tool_register" || s.kind === "telegram")
-    .slice(-6)
+    .filter(
+      (s) =>
+        s.kind === "handoff" ||
+        s.kind === "callback" ||
+        s.kind === "tool_register" ||
+        s.kind === "telegram",
+    )
+    .slice(-12)
     .reverse();
+
+  // Always-on cron / Hermes signals — the passive feed that runs without you.
+  const cronFeed = [
+    { glyph: "🛡️", who: "risk-queue-review", body: "Daily risk sweep: 31 sellers triaged, 1 flagged for manual review.", when: "6:00 AM" },
+    { glyph: "🎫", who: "support-daily-briefing", body: "Overnight queue: 142 tickets, 111 auto-replied, 31 awaiting human.", when: "7:30 AM" },
+    { glyph: "🔁", who: "flexile-ci", body: "main green · 0 failures across last 8 runs.", when: "8:05 AM" },
+  ];
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <SectionLabel>Approvals · one queue, both agents</SectionLabel>
-      <ApprovalsPanel approvals={approvals} onResolve={onResolve} onHoverLink={onHoverLink} />
-
-      <SectionLabel>Telegram control plane</SectionLabel>
-      <TelegramPanel onSteer={onSteer} steered={steered} started={started} />
-
-      <SectionLabel>Activity</SectionLabel>
+      <SectionLabel>Live thread events</SectionLabel>
       <Card>
         {notifs.length === 0 ? (
           <div style={{ fontSize: 12.5, color: "var(--dim)", textAlign: "center", padding: "10px 4px" }}>
-            No events yet. Handoffs, callbacks, and tool injections show up here.
+            No thread events yet. Handoffs, callbacks, tool injections and Telegram
+            steers stream in here as the run unfolds.
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -557,6 +610,24 @@ function EventsTab({
             ))}
           </div>
         )}
+      </Card>
+
+      <SectionLabel>Scheduled · crons running for you</SectionLabel>
+      <Card>
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          {cronFeed.map((c, i) => (
+            <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
+              <span style={{ fontSize: 16 }}>{c.glyph}</span>
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <span className="mono" style={{ fontSize: 10.5, color: "var(--grn)" }}>{c.who}</span>
+                  <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>· {c.when}</span>
+                </div>
+                <div style={{ fontSize: 12.5, color: "var(--ink)" }}>{c.body}</div>
+              </div>
+            </div>
+          ))}
+        </div>
       </Card>
     </div>
   );
@@ -745,7 +816,7 @@ function EmptyState({ onStart }: { onStart: () => void }) {
       <div style={{ maxWidth: 320, fontSize: 14 }}>
         One linked thread. Codex writes the code; Gumclaw makes the operational
         calls. Handoffs are first-class events and side-effects are approved in
-        the Events tab.
+        the Approvals tab.
       </div>
       <button onClick={onStart} style={{ ...btnPrimary, fontSize: 15, padding: "12px 26px", marginTop: 4 }}>
         ▶ Start demo
@@ -928,7 +999,7 @@ function ThreadItem({
             )}
             {step.approval && (
               <div style={{ color: "var(--amb)", marginTop: 6, fontSize: 11 }}>
-                ⏳ waiting on approval (Events tab)
+                ⏳ waiting on approval (Approvals tab)
               </div>
             )}
           </div>
