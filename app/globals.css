@@ -134,6 +134,42 @@ button {
   margin-top: 8px;
   background: linear-gradient(to top, var(--bg) 70%, transparent);
 }
+.cp-input {
+  flex: 1;
+  min-width: 0;
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  border-radius: 10px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-size: 13px;
+  font-family: inherit;
+  outline: none;
+}
+.cp-input:focus {
+  border-color: var(--codex);
+}
+.cp-input::placeholder {
+  color: var(--dim);
+}
+.cp-mini-toggle {
+  position: relative;
+  width: 30px;
+  height: 18px;
+  border-radius: 999px;
+  flex-shrink: 0;
+  transition: background 0.15s;
+  display: inline-block;
+}
+.cp-mini-knob {
+  position: absolute;
+  top: 3px;
+  width: 12px;
+  height: 12px;
+  border-radius: 999px;
+  background: #fff;
+  transition: left 0.15s;
+}
 
 /* ---------- vitals grid ---------- */
 .cp-vitals {

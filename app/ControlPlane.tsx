@@ -7,6 +7,7 @@ import {
   TELEGRAM_STEER_ACK,
   type Step,
 } from "./scenario";
+import { Icon, type IconName } from "./Icons";
 
 type Approval = {
   stepId: number;
@@ -17,25 +18,33 @@ type Approval = {
   status: "pending" | "approved" | "denied";
 };
 
-type Tab = "health" | "chat" | "approvals" | "events" | "settings";
+type Tab = "health" | "chat" | "approvals" | "feed" | "settings";
 
 // Each tab is a thin native skin over a system we already run.
 const TAB_BACKING: Record<Tab, string> = {
   health: "Metabase dashboards",
   chat: "Telegram",
   approvals: "GitHub",
-  events: "Crons · Hermes",
+  feed: "Crons · Hermes",
   settings: "GitHub · Hermes",
+};
+
+const TAB_ICON: Record<Tab, IconName> = {
+  health: "heart",
+  chat: "message",
+  approvals: "seal-check",
+  feed: "feed",
+  settings: "gear",
 };
 
 const ACTOR_META: Record<
   string,
-  { name: string; color: string; bg: string; glyph: string }
+  { name: string; color: string; bg: string; icon: IconName }
 > = {
-  codex: { name: "Codex", color: "var(--codex)", bg: "var(--codex-bg)", glyph: "⌘" },
-  gumclaw: { name: "Gumclaw", color: "var(--gumclaw)", bg: "var(--gumclaw-bg)", glyph: "🦞" },
-  user: { name: "You", color: "var(--ink)", bg: "var(--panel3)", glyph: "›" },
-  system: { name: "System", color: "var(--mut)", bg: "var(--panel2)", glyph: "•" },
+  codex: { name: "Codex", color: "var(--codex)", bg: "var(--codex-bg)", icon: "command" },
+  gumclaw: { name: "Gumclaw", color: "var(--gumclaw)", bg: "var(--gumclaw-bg)", icon: "sparkles" },
+  user: { name: "You", color: "var(--ink)", bg: "var(--panel3)", icon: "user" },
+  system: { name: "System", color: "var(--mut)", bg: "var(--panel2)", icon: "wrench" },
 };
 
 export default function ControlPlane() {
@@ -139,7 +148,7 @@ export default function ControlPlane() {
     health: "Health",
     chat: "Codex × Gumclaw",
     approvals: "Approvals",
-    events: "Events",
+    feed: "Feed",
     settings: "Settings",
   };
 
@@ -150,9 +159,10 @@ export default function ControlPlane() {
         <div style={{ display: "flex", flexDirection: "column", gap: 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
             {tab === "chat" ? (
-              <span style={{ fontWeight: 800, fontSize: 17, letterSpacing: "-0.01em" }}>
-                ⌘ <span style={{ color: "var(--dim)" }}>×</span>{" "}
-                <span style={{ color: "var(--gumclaw)" }}>🦞</span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontWeight: 800, fontSize: 17 }}>
+                <Icon name="command" size={17} color="var(--codex)" />
+                <span style={{ color: "var(--dim)", fontWeight: 500 }}>×</span>
+                <Icon name="sparkles" size={17} color="var(--gumclaw)" />
               </span>
             ) : (
               <span style={{ fontWeight: 800, fontSize: 19, letterSpacing: "-0.02em" }}>
@@ -182,7 +192,7 @@ export default function ControlPlane() {
             progress={cursor}
             total={total}
             onOpenChat={() => setTab("chat")}
-            onOpenEvents={() => setTab("approvals")}
+            onOpenApprovals={() => setTab("approvals")}
           />
         )}
 
@@ -215,25 +225,18 @@ export default function ControlPlane() {
           />
         )}
 
-        {tab === "events" && <EventsTab steps={steps} />}
+        {tab === "feed" && <FeedTab steps={steps} />}
 
         {tab === "settings" && <SettingsTab onReset={reset} />}
       </main>
 
       {/* bottom tab bar */}
       <nav className="cp-tabbar">
-        <TabButton tab="health" active={tab} onClick={setTab} glyph="❤️" label="Health" />
-        <TabButton tab="chat" active={tab} onClick={setTab} glyph="💬" label="Chat" />
-        <TabButton
-          tab="approvals"
-          active={tab}
-          onClick={setTab}
-          glyph="✅"
-          label="Approvals"
-          badge={pendingCount}
-        />
-        <TabButton tab="events" active={tab} onClick={setTab} glyph="🔔" label="Events" />
-        <TabButton tab="settings" active={tab} onClick={setTab} glyph="⚙️" label="Settings" />
+        <TabButton tab="health" active={tab} onClick={setTab} label="Health" />
+        <TabButton tab="chat" active={tab} onClick={setTab} label="Chat" />
+        <TabButton tab="approvals" active={tab} onClick={setTab} label="Approvals" badge={pendingCount} />
+        <TabButton tab="feed" active={tab} onClick={setTab} label="Feed" />
+        <TabButton tab="settings" active={tab} onClick={setTab} label="Settings" />
       </nav>
     </div>
   );
@@ -245,14 +248,12 @@ function TabButton({
   tab,
   active,
   onClick,
-  glyph,
   label,
   badge,
 }: {
   tab: Tab;
   active: Tab;
   onClick: (t: Tab) => void;
-  glyph: string;
   label: string;
   badge?: number;
 }) {
@@ -263,11 +264,9 @@ function TabButton({
       className="cp-tabbtn"
       style={{ color: on ? "var(--codex)" : "var(--dim)" }}
     >
-      <span style={{ position: "relative", fontSize: 20, lineHeight: 1, filter: on ? "none" : "grayscale(0.5) opacity(0.7)" }}>
-        {glyph}
-        {badge && badge > 0 ? (
-          <span className="cp-badge cp-badge-float">{badge}</span>
-        ) : null}
+      <span style={{ position: "relative", lineHeight: 1 }}>
+        <Icon name={TAB_ICON[tab]} size={22} strokeWidth={on ? 2 : 1.7} fill={on ? "currentColor" : "none"} />
+        {badge && badge > 0 ? <span className="cp-badge cp-badge-float">{badge}</span> : null}
       </span>
       <span style={{ fontSize: 10.5, fontWeight: on ? 700 : 500 }}>{label}</span>
     </button>
@@ -281,13 +280,13 @@ function HealthTab({
   progress,
   total,
   onOpenChat,
-  onOpenEvents,
+  onOpenApprovals,
 }: {
   pendingCount: number;
   progress: number;
   total: number;
   onOpenChat: () => void;
-  onOpenEvents: () => void;
+  onOpenApprovals: () => void;
 }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingBottom: 8 }}>
@@ -315,38 +314,38 @@ function HealthTab({
 
       {/* vitals grid */}
       <div className="cp-vitals">
-        <Vital glyph="🛡️" tint="var(--gumclaw)" value="$1.84k" label="Refunds issued today" sub="23 of 24 · 1 held for fraud" />
-        <Vital glyph="🎫" tint="var(--codex)" value="142" label="Support tickets" sub="111 auto-replied · 31 open" />
+        <Vital icon="shield" tint="var(--gumclaw)" value="$1.84k" label="Refunds today" sub="23 of 24 · 1 held for fraud" />
+        <Vital icon="ticket" tint="var(--codex)" value="142" label="Support tickets" sub="111 auto-replied · 31 open" />
         <Vital
-          glyph="⏳"
+          icon="clock"
           tint={pendingCount > 0 ? "var(--amb)" : "var(--grn)"}
           value={String(pendingCount)}
           label="Approvals pending"
           sub={pendingCount > 0 ? "tap to review" : "all clear"}
-          onClick={onOpenEvents}
+          onClick={onOpenApprovals}
         />
-        <Vital glyph="🚩" tint="var(--red)" value="1" label="Fraud holds" sub="r***@proton.me · review" />
-        <Vital glyph="🤖" tint="var(--grn)" value="2 / 2" label="Agents online" sub="Codex ⌘ · Gumclaw 🦞" />
-        <Vital glyph="💸" tint="var(--ink)" value="$20.7M" label="GMV protected (2025)" sub="up from $17.8M" />
+        <Vital icon="flag" tint="var(--red)" value="1" label="Fraud holds" sub="r***@proton.me · review" />
+        <Vital icon="cpu" tint="var(--grn)" value="2 / 2" label="Agents online" sub="Codex · Gumclaw" />
+        <Vital icon="dollar" tint="var(--ink)" value="$20.7M" label="GMV protected" sub="2025 · up from $17.8M" />
       </div>
 
       {/* active task strip */}
       <Card onClick={onOpenChat}>
-        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-          <span style={{ fontSize: 22 }}>💬</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <span style={{ display: "flex", color: "var(--codex)" }}>
+            <Icon name="message" size={22} />
+          </span>
           <div style={{ flex: 1, minWidth: 0 }}>
-            <div style={{ fontSize: 13.5, fontWeight: 700 }}>
-              Active thread · GUMROAD-2271
-            </div>
+            <div style={{ fontSize: 13.5, fontWeight: 700 }}>Active thread · GUMROAD-2271</div>
             <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>
-              duplicate-charge fix · Codex ⇄ Gumclaw handoff
+              duplicate-charge fix · Codex / Gumclaw handoff
             </div>
           </div>
-          <div style={{ textAlign: "right" }}>
-            <div className="mono" style={{ fontSize: 11, color: "var(--codex)" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <span className="mono" style={{ fontSize: 11, color: "var(--codex)" }}>
               {progress}/{total}
-            </div>
-            <div style={{ fontSize: 18, color: "var(--dim)" }}>›</div>
+            </span>
+            <Icon name="chevron-right" size={16} color="var(--dim)" />
           </div>
         </div>
       </Card>
@@ -358,11 +357,7 @@ function HealthTab({
   );
 }
 
-function ActivityRings({
-  rings,
-}: {
-  rings: { value: number; color: string }[];
-}) {
+function ActivityRings({ rings }: { rings: { value: number; color: string }[] }) {
   const size = 116;
   const stroke = 11;
   const gap = 5;
@@ -405,14 +400,14 @@ function RingLegend({ color, label, value }: { color: string; label: string; val
 }
 
 function Vital({
-  glyph,
+  icon,
   tint,
   value,
   label,
   sub,
   onClick,
 }: {
-  glyph: string;
+  icon: IconName;
   tint: string;
   value: string;
   label: string;
@@ -420,20 +415,14 @@ function Vital({
   onClick?: () => void;
 }) {
   return (
-    <div
-      onClick={onClick}
-      className="cp-vital"
-      style={{ cursor: onClick ? "pointer" : "default" }}
-    >
+    <div onClick={onClick} className="cp-vital" style={{ cursor: onClick ? "pointer" : "default" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 7 }}>
-        <span style={{ fontSize: 15 }}>{glyph}</span>
+        <Icon name={icon} size={15} color={tint} />
         <span className="mono" style={{ fontSize: 10.5, color: "var(--mut)", textTransform: "uppercase", letterSpacing: ".03em" }}>
           {label}
         </span>
       </div>
-      <div style={{ fontSize: 23, fontWeight: 800, color: tint, letterSpacing: "-0.02em" }}>
-        {value}
-      </div>
+      <div style={{ fontSize: 23, fontWeight: 800, color: tint, letterSpacing: "-0.02em" }}>{value}</div>
       <div className="mono" style={{ fontSize: 10.5, color: "var(--dim)", marginTop: 3 }}>
         {sub}
       </div>
@@ -477,44 +466,37 @@ function ChatTab({
       <div ref={threadRef} style={{ flex: 1 }}>
         {!started && <EmptyState onStart={onStart} />}
         {steps.map((s) => (
-          <ThreadItem
-            key={`${s.id}-${s.kind}`}
-            step={s}
-            highlightLink={highlightLink}
-            onHoverLink={setHighlightLink}
-          />
+          <ThreadItem key={`${s.id}-${s.kind}`} step={s} highlightLink={highlightLink} onHoverLink={setHighlightLink} />
         ))}
       </div>
 
       {/* sticky composer */}
       <div className="cp-composer">
         {!started ? (
-          <button onClick={onStart} style={{ ...btnPrimary, flex: 1 }}>
-            ▶ Start demo
+          <button onClick={onStart} style={{ ...btnPrimary, flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 7 }}>
+            <Icon name="play" size={15} fill="currentColor" /> Start demo
           </button>
         ) : (
           <>
-            <button onClick={onTogglePlay} style={playing ? btnGhost : btnPrimary} disabled={done}>
-              {playing ? "⏸" : done ? "✓" : "▶"}
+            <button onClick={onTogglePlay} style={{ ...(playing ? btnGhost : btnPrimary), display: "inline-flex", alignItems: "center", gap: 6 }} disabled={done}>
+              <Icon name={playing ? "pause" : done ? "check" : "play"} size={15} fill={done ? "none" : "currentColor"} />
             </button>
-            <button onClick={onAdvance} style={btnGhost} disabled={done || playing}>
-              Step →
+            <button onClick={onAdvance} style={{ ...btnGhost, display: "inline-flex", alignItems: "center", gap: 6 }} disabled={done || playing}>
+              Step <Icon name="arrow-right" size={14} />
             </button>
           </>
         )}
-        <button onClick={onAskGumclaw} style={toolAvailable ? btnGumclaw : btnGumclawDim}>
-          🦞 Ask
+        <button onClick={onAskGumclaw} style={{ ...(toolAvailable ? btnGumclaw : btnGumclawDim), display: "inline-flex", alignItems: "center", gap: 6 }}>
+          <Icon name="sparkles" size={14} /> Ask
         </button>
         <div style={{ flex: 1 }} />
-        <button onClick={onReset} style={btnText}>
-          ↺
+        <button onClick={onReset} style={{ ...btnText, display: "inline-flex", alignItems: "center" }} title="Reset">
+          <Icon name="reset" size={16} />
         </button>
       </div>
     </div>
   );
 }
-
-/* ===================== EVENTS TAB ===================== */
 
 /* ===================== APPROVALS TAB (backed by GitHub) ===================== */
 
@@ -537,8 +519,8 @@ function ApprovalsTab({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <Card>
-        <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
-          <span style={{ fontSize: 20 }}>🐙</span>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <Icon name="github" size={22} color="var(--ink)" />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 13.5, fontWeight: 700 }}>GitHub review queue</div>
             <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>
@@ -563,72 +545,206 @@ function ApprovalsTab({
   );
 }
 
-/* ===================== EVENTS TAB (backed by Crons / Hermes) ===================== */
+/* ===================== FEED TAB (team space; AI may or may not chime in) ===================== */
 
-function EventsTab({ steps }: { steps: Step[] }) {
-  const notifs = steps
-    .filter(
-      (s) =>
-        s.kind === "handoff" ||
-        s.kind === "callback" ||
-        s.kind === "tool_register" ||
-        s.kind === "telegram",
-    )
-    .slice(-12)
-    .reverse();
+type FeedPost = {
+  id: number;
+  author: string;
+  role: string;
+  kind: "human" | "ai" | "cron";
+  body: string;
+  when: string;
+  askedAi?: boolean;
+};
 
-  // Always-on cron / Hermes signals — the passive feed that runs without you.
-  const cronFeed = [
-    { glyph: "🛡️", who: "risk-queue-review", body: "Daily risk sweep: 31 sellers triaged, 1 flagged for manual review.", when: "6:00 AM" },
-    { glyph: "🎫", who: "support-daily-briefing", body: "Overnight queue: 142 tickets, 111 auto-replied, 31 awaiting human.", when: "7:30 AM" },
-    { glyph: "🔁", who: "flexile-ci", body: "main green · 0 failures across last 8 runs.", when: "8:05 AM" },
-  ];
+const SEED_FEED: FeedPost[] = [
+  {
+    id: 1,
+    author: "risk-queue-review",
+    role: "cron · Hermes",
+    kind: "cron",
+    body: "Daily risk sweep: 31 sellers triaged, 1 flagged for manual review.",
+    when: "6:00 AM",
+  },
+  {
+    id: 2,
+    author: "Steven",
+    role: "Finance",
+    kind: "human",
+    body: "Are the duplicate-charge refunds from this morning going to hit the June numbers or July?",
+    when: "8:12 AM",
+    askedAi: true,
+  },
+  {
+    id: 3,
+    author: "Gumclaw",
+    role: "AI · replied",
+    kind: "ai",
+    body: "June. All 23 refunds settled today (Jun 2) totalling $1,847.12, so they net against June GMV. The 1 held fraud case isn't refunded, so it won't move either month.",
+    when: "8:12 AM",
+  },
+  {
+    id: 4,
+    author: "Ershad",
+    role: "Eng",
+    kind: "human",
+    body: "Nice. Shipping the idempotency-key fix behind PR #5431 — once it merges this class of bug is gone.",
+    when: "8:30 AM",
+  },
+];
+
+function FeedTab({ steps }: { steps: Step[] }) {
+  const [posts, setPosts] = useState<FeedPost[]>(SEED_FEED);
+  const [draft, setDraft] = useState("");
+  const [askAi, setAskAi] = useState(true);
+  const nextId = useRef(100);
+  const bottomRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [posts]);
+
+  // surface live demo events into the feed as system posts
+  const liveEvents = steps
+    .filter((s) => s.kind === "handoff" || s.kind === "callback")
+    .slice(-2)
+    .map<FeedPost>((s) => ({
+      id: 1000 + s.id,
+      author: s.title ?? "thread",
+      role: "thread event",
+      kind: "cron",
+      body: s.body ?? "",
+      when: "now",
+    }));
+
+  const submit = () => {
+    const text = draft.trim();
+    if (!text) return;
+    const id = nextId.current++;
+    setPosts((p) => [
+      ...p,
+      { id, author: "You", role: "Team", kind: "human", body: text, when: "now", askedAi: askAi },
+    ]);
+    setDraft("");
+    if (askAi) {
+      const replyId = nextId.current++;
+      setTimeout(() => {
+        setPosts((p) => [
+          ...p,
+          {
+            id: replyId,
+            author: "Gumclaw",
+            role: "AI · replied",
+            kind: "ai",
+            body: "Picking this up — I can pull the exact figures and post them back here. (Demo: wire me to the real data layer and this becomes a live answer.)",
+            when: "now",
+          },
+        ]);
+      }, 900);
+    }
+  };
+
+  const all = [...posts, ...liveEvents];
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      <SectionLabel>Live thread events</SectionLabel>
-      <Card>
-        {notifs.length === 0 ? (
-          <div style={{ fontSize: 12.5, color: "var(--dim)", textAlign: "center", padding: "10px 4px" }}>
-            No thread events yet. Handoffs, callbacks, tool injections and Telegram
-            steers stream in here as the run unfolds.
-          </div>
-        ) : (
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-            {notifs.map((s) => (
-              <div key={`${s.id}-${s.kind}`} style={{ display: "flex", gap: 9, alignItems: "flex-start" }}>
-                <span style={{ fontSize: 15 }}>
-                  {s.kind === "handoff" ? "⌘→🦞" : s.kind === "callback" ? "🦞→⌘" : s.kind === "telegram" ? "✈️" : "🧩"}
-                </span>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div className="mono" style={{ fontSize: 10.5, color: "var(--mut)" }}>
-                    {s.title ?? s.kind}
-                  </div>
-                  <div style={{ fontSize: 12.5, color: "var(--ink)" }}>{s.body}</div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-
-      <SectionLabel>Scheduled · crons running for you</SectionLabel>
-      <Card>
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-          {cronFeed.map((c, i) => (
-            <div key={i} style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
-              <span style={{ fontSize: 16 }}>{c.glyph}</span>
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <span className="mono" style={{ fontSize: 10.5, color: "var(--grn)" }}>{c.who}</span>
-                  <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>· {c.when}</span>
-                </div>
-                <div style={{ fontSize: 12.5, color: "var(--ink)" }}>{c.body}</div>
-              </div>
-            </div>
-          ))}
+    <div style={{ display: "flex", flexDirection: "column", minHeight: "100%" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 10, flex: 1 }}>
+        <div className="mono" style={{ fontSize: 11, color: "var(--dim)", marginTop: 2 }}>
+          Team feed · everyone posts, the AI listens — and answers when asked
         </div>
-      </Card>
+        {all.map((p) => (
+          <FeedItem key={p.id} post={p} />
+        ))}
+        <div ref={bottomRef} />
+      </div>
+
+      {/* composer with AI-respond toggle */}
+      <div className="cp-composer" style={{ flexDirection: "column", alignItems: "stretch", gap: 9 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <input
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && submit()}
+            placeholder="Post to the team…"
+            className="cp-input"
+          />
+          <button onClick={submit} style={{ ...btnPrimary, display: "inline-flex", alignItems: "center", gap: 6 }} disabled={!draft.trim()}>
+            <Icon name="send" size={15} />
+          </button>
+        </div>
+        <button
+          onClick={() => setAskAi((v) => !v)}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 7,
+            alignSelf: "flex-start",
+            background: "transparent",
+            border: "none",
+            color: askAi ? "var(--gumclaw)" : "var(--dim)",
+            fontSize: 12,
+            padding: "2px 0",
+          }}
+        >
+          <span className="cp-mini-toggle" style={{ background: askAi ? "var(--gumclaw)" : "var(--line2)" }}>
+            <span className="cp-mini-knob" style={{ left: askAi ? 15 : 3 }} />
+          </span>
+          <Icon name="sparkles" size={13} />
+          {askAi ? "AI will respond to this post" : "AI stays quiet — team only"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function FeedItem({ post }: { post: FeedPost }) {
+  const tint =
+    post.kind === "ai" ? "var(--gumclaw)" : post.kind === "cron" ? "var(--grn)" : "var(--codex)";
+  const icon: IconName = post.kind === "ai" ? "sparkles" : post.kind === "cron" ? "repeat" : "user";
+  return (
+    <div style={{ display: "flex", gap: 10, alignItems: "flex-start", animation: "slidein .3s ease" }}>
+      <div
+        style={{
+          width: 30,
+          height: 30,
+          borderRadius: 9,
+          background: post.kind === "ai" ? "var(--gumclaw-bg)" : "var(--panel3)",
+          border: `1px solid ${tint}`,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flexShrink: 0,
+          color: tint,
+        }}
+      >
+        <Icon name={icon} size={15} />
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 7, marginBottom: 2 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 700, color: tint }}>{post.author}</span>
+          <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>{post.role}</span>
+          <div style={{ flex: 1 }} />
+          <span className="mono" style={{ fontSize: 10, color: "var(--dim)" }}>{post.when}</span>
+        </div>
+        <div
+          style={{
+            fontSize: 13,
+            color: "var(--ink)",
+            background: post.kind === "ai" ? "var(--gumclaw-bg)" : "var(--panel)",
+            border: `1px solid ${post.kind === "ai" ? "var(--gumclaw)" : "var(--line)"}`,
+            borderRadius: 12,
+            padding: "9px 12px",
+          }}
+        >
+          {post.body}
+          {post.kind === "human" && (
+            <div className="mono" style={{ fontSize: 10, color: post.askedAi ? "var(--gumclaw)" : "var(--dim)", marginTop: 6, display: "inline-flex", alignItems: "center", gap: 5 }}>
+              <Icon name="sparkles" size={11} />
+              {post.askedAi ? "asked the AI" : "team only"}
+            </div>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
@@ -640,11 +756,13 @@ function SettingsTab({ onReset }: { onReset: () => void }) {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <SectionLabel>Connected</SectionLabel>
       <Card>
-        <SettingRow glyph="⌘" name="Codex" detail="SWE agent · --full-auto" status="online" />
+        <SettingRow icon="command" name="Codex" detail="SWE agent · --full-auto" status="online" />
         <Divider />
-        <SettingRow glyph="🦞" name="Gumclaw" detail="ops agent · risk + support" status="online" />
+        <SettingRow icon="sparkles" name="Gumclaw" detail="ops agent · risk + support" status="online" />
         <Divider />
-        <SettingRow glyph="✈️" name="Telegram" detail="@gumclaw_bot · control plane" status="online" />
+        <SettingRow icon="send" name="Telegram" detail="@gumclaw_bot · control plane" status="online" />
+        <Divider />
+        <SettingRow icon="github" name="GitHub" detail="antiwork · PRs + approvals" status="online" />
       </Card>
 
       <SectionLabel>Automation</SectionLabel>
@@ -653,27 +771,29 @@ function SettingsTab({ onReset }: { onReset: () => void }) {
         <Divider />
         <ToggleRow label="Auto-hold refunds over $200" on />
         <Divider />
+        <ToggleRow label="AI may reply in the team feed" on />
+        <Divider />
         <ToggleRow label="Autoplay demo scenario" on={false} />
       </Card>
 
       <SectionLabel>Demo</SectionLabel>
       <Card>
-        <button onClick={onReset} style={{ ...btnText, color: "var(--red)", width: "100%", textAlign: "left", padding: "4px 0" }}>
-          ↺ Reset scenario
+        <button onClick={onReset} style={{ display: "inline-flex", alignItems: "center", gap: 8, background: "transparent", border: "none", color: "var(--red)", width: "100%", textAlign: "left", padding: "4px 0", fontSize: 13, fontWeight: 600 }}>
+          <Icon name="reset" size={15} /> Reset scenario
         </button>
       </Card>
 
       <div className="mono" style={{ fontSize: 10.5, color: "var(--dim)", textAlign: "center" }}>
-        Codex × Gumclaw control plane · prototype v0.2
+        Codex × Gumclaw control plane · prototype v0.3
       </div>
     </div>
   );
 }
 
-function SettingRow({ glyph, name, detail, status }: { glyph: string; name: string; detail: string; status: "online" | "off" }) {
+function SettingRow({ icon, name, detail, status }: { icon: IconName; name: string; detail: string; status: "online" | "off" }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 11, padding: "4px 0" }}>
-      <span style={{ fontSize: 18 }}>{glyph}</span>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "4px 0" }}>
+      <Icon name={icon} size={18} color="var(--mut)" />
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 13.5, fontWeight: 600 }}>{name}</div>
         <div className="mono" style={{ fontSize: 11, color: "var(--mut)" }}>{detail}</div>
@@ -757,17 +877,7 @@ function Divider() {
   return <div style={{ height: 1, background: "var(--line)", margin: "8px 0" }} />;
 }
 
-function Pill({
-  on,
-  label,
-  onColor,
-  dimLabel,
-}: {
-  on: boolean;
-  label: string;
-  onColor: string;
-  dimLabel: string;
-}) {
+function Pill({ on, label, onColor, dimLabel }: { on: boolean; label: string; onColor: string; dimLabel: string }) {
   return (
     <span
       className="mono"
@@ -812,14 +922,18 @@ function EmptyState({ onStart }: { onStart: () => void }) {
         padding: "0 6px",
       }}
     >
-      <div style={{ fontSize: 34 }}>⌘ ⇄ 🦞</div>
+      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <Icon name="command" size={30} color="var(--codex)" />
+        <Icon name="swap" size={22} color="var(--dim)" />
+        <Icon name="sparkles" size={30} color="var(--gumclaw)" />
+      </div>
       <div style={{ maxWidth: 320, fontSize: 14 }}>
         One linked thread. Codex writes the code; Gumclaw makes the operational
         calls. Handoffs are first-class events and side-effects are approved in
         the Approvals tab.
       </div>
-      <button onClick={onStart} style={{ ...btnPrimary, fontSize: 15, padding: "12px 26px", marginTop: 4 }}>
-        ▶ Start demo
+      <button onClick={onStart} style={{ ...btnPrimary, fontSize: 15, padding: "12px 26px", marginTop: 4, display: "inline-flex", alignItems: "center", gap: 8 }}>
+        <Icon name="play" size={15} fill="currentColor" /> Start demo
       </button>
     </div>
   );
@@ -834,9 +948,7 @@ function ThreadItem({
   highlightLink: number | null;
   onHoverLink: (id: number | null) => void;
 }) {
-  const isLinkHot =
-    highlightLink != null &&
-    (step.id === highlightLink || step.linkedTo === highlightLink);
+  const isLinkHot = highlightLink != null && (step.id === highlightLink || step.linkedTo === highlightLink);
 
   if (step.kind === "handoff" || step.kind === "callback") {
     const toGumclaw = step.kind === "handoff";
@@ -846,7 +958,7 @@ function ThreadItem({
           style={{
             display: "flex",
             alignItems: "center",
-            gap: 10,
+            gap: 12,
             padding: "12px 14px",
             borderRadius: 12,
             border: `1px solid ${toGumclaw ? "var(--gumclaw)" : "var(--codex)"}`,
@@ -855,7 +967,9 @@ function ThreadItem({
             }, ${toGumclaw ? "var(--gumclaw-bg)" : "var(--codex-bg)"})`,
           }}
         >
-          <span style={{ fontSize: 18 }}>{toGumclaw ? "⌘→🦞" : "🦞→⌘"}</span>
+          <span style={{ display: "flex", color: toGumclaw ? "var(--gumclaw)" : "var(--codex)" }}>
+            <Icon name="swap" size={18} />
+          </span>
           <div style={{ flex: 1 }}>
             <div
               className="mono"
@@ -891,7 +1005,9 @@ function ThreadItem({
           background: "var(--gumclaw-bg)",
         }}
       >
-        <span style={{ fontSize: 15 }}>🧩</span>
+        <span style={{ display: "flex", color: "var(--gumclaw)", marginTop: 1 }}>
+          <Icon name="plus" size={15} />
+        </span>
         <div>
           <div className="mono" style={{ fontSize: 11, color: "var(--gumclaw)", marginBottom: 2 }}>
             tool injected: {step.title}() · {step.meta}
@@ -916,7 +1032,9 @@ function ThreadItem({
             background: "#0d1a22",
           }}
         >
-          <span style={{ fontSize: 16 }}>✈️</span>
+          <span style={{ display: "flex", color: "var(--tg)", marginTop: 1 }}>
+            <Icon name="send" size={16} />
+          </span>
           <div style={{ flex: 1 }}>
             <div className="mono" style={{ fontSize: 11, color: "var(--tg)", marginBottom: 3 }}>
               {step.title}
@@ -957,18 +1075,18 @@ function ThreadItem({
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          fontSize: 13,
           flexShrink: 0,
+          color: a.color,
         }}
       >
-        {a.glyph}
+        <Icon name={a.icon} size={14} />
       </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 3 }}>
           <span style={{ fontSize: 12.5, fontWeight: 700, color: a.color }}>{a.name}</span>
           {step.linkedTo && (
-            <span className="mono" style={{ fontSize: 10, color: "var(--amb)" }} title="linked transcript reference">
-              ↳ linked #{step.linkedTo}
+            <span className="mono" style={{ fontSize: 10, color: "var(--amb)", display: "inline-flex", alignItems: "center", gap: 3 }} title="linked transcript reference">
+              <Icon name="link" size={10} /> #{step.linkedTo}
             </span>
           )}
           {step.meta && !step.linkedTo && (
@@ -990,16 +1108,15 @@ function ThreadItem({
               overflowX: "auto",
             }}
           >
-            <span style={{ color: "var(--dim)" }}>
-              {step.actor === "gumclaw" ? "🦞 action ›" : "⌘ exec ›"}{" "}
-            </span>
+            <span style={{ display: "inline-flex", alignItems: "center", gap: 5, color: "var(--dim)" }}>
+              <Icon name={step.actor === "gumclaw" ? "sparkles" : "command"} size={12} />
+              {step.actor === "gumclaw" ? "action" : "exec"}
+            </span>{" "}
             {step.title}
-            {step.body && (
-              <div style={{ color: "var(--mut)", marginTop: 5, fontSize: 12 }}>{step.body}</div>
-            )}
+            {step.body && <div style={{ color: "var(--mut)", marginTop: 5, fontSize: 12 }}>{step.body}</div>}
             {step.approval && (
-              <div style={{ color: "var(--amb)", marginTop: 6, fontSize: 11 }}>
-                ⏳ waiting on approval (Approvals tab)
+              <div style={{ color: "var(--amb)", marginTop: 6, fontSize: 11, display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <Icon name="clock" size={12} /> waiting on approval (Approvals tab)
               </div>
             )}
           </div>
@@ -1047,8 +1164,8 @@ function ApprovalsPanel({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <span className="mono" style={{ fontSize: 10, color: src.color, fontWeight: 700 }}>
-                {src.glyph} {src.name}
+              <span className="mono" style={{ fontSize: 10, color: src.color, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <Icon name={src.icon} size={11} /> {src.name}
               </span>
               <span
                 className="mono"
@@ -1067,9 +1184,10 @@ function ApprovalsPanel({
               {a.status !== "pending" && (
                 <span
                   className="mono"
-                  style={{ fontSize: 10, color: a.status === "approved" ? "var(--grn)" : "var(--red)" }}
+                  style={{ fontSize: 10, color: a.status === "approved" ? "var(--grn)" : "var(--red)", display: "inline-flex", alignItems: "center", gap: 4 }}
                 >
-                  {a.status === "approved" ? "✓ approved" : "✕ denied"}
+                  <Icon name={a.status === "approved" ? "check" : "x"} size={11} />
+                  {a.status === "approved" ? "approved" : "denied"}
                 </span>
               )}
             </div>
@@ -1081,15 +1199,15 @@ function ApprovalsPanel({
               <div style={{ display: "flex", gap: 7 }}>
                 <button
                   onClick={() => onResolve(a.stepId, "approved")}
-                  style={{ ...btnTiny, color: "var(--grn)", borderColor: "var(--grn)", flex: 1 }}
+                  style={{ ...btnTiny, color: "var(--grn)", borderColor: "var(--grn)", flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}
                 >
-                  Approve
+                  <Icon name="check" size={13} /> Approve
                 </button>
                 <button
                   onClick={() => onResolve(a.stepId, "denied")}
-                  style={{ ...btnTiny, color: "var(--red)", borderColor: "var(--line2)", flex: 1 }}
+                  style={{ ...btnTiny, color: "var(--red)", borderColor: "var(--line2)", flex: 1, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 5 }}
                 >
-                  Deny
+                  <Icon name="x" size={13} /> Deny
                 </button>
               </div>
             )}
@@ -1141,9 +1259,14 @@ function TelegramPanel({
           opacity: !started || steered ? 0.5 : 1,
           cursor: !started || steered ? "default" : "pointer",
           width: "100%",
+          display: "inline-flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 7,
         }}
       >
-        {steered ? "✓ steering applied" : "✈️ Send & steer Codex"}
+        <Icon name={steered ? "check" : "send"} size={15} />
+        {steered ? "steering applied" : "Send & steer Codex"}
       </button>
     </Card>
   );
