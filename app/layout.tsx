@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Codex × Gumclaw — Control Plane",
+  title: "aescripts × AEbot — Control Plane",
   description:
-    "A unified control plane: talk to Gumclaw, steer Codex. Handoffs as first-class events, linked transcripts, centralized approvals.",
+    "A phone-native ops control plane for the aescripts + aeplugins marketplace: licenses, author payouts, piracy, and version-compat support — Health / AEbot / Approvals / Feed / Settings.",
 };
 
 export const viewport = {

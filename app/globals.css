@@ -13,10 +13,11 @@
   --gumclaw: #ff90e8;
   --gumclaw-bg: #241223;
   /* --accent is the brand's primary AI/ops color. A fork overrides these
-     three (and optionally --bg/panels) to re-skin the whole app. */
-  --accent: #ff90e8;
-  --accent-bg: #241223;
-  --accent-ink: #1a0a17;
+     three (and optionally --bg/panels) to re-skin the whole app.
+     aescripts fork: marketplace orange. */
+  --accent: #ff7a1a;
+  --accent-bg: #2a1606;
+  --accent-ink: #1a0e02;
   --grn: #3ddc84;
   --grn-bg: #0e1a13;
   --amb: #ffc14d;
