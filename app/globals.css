@@ -12,6 +12,11 @@
   --codex-bg: #0f1a2b;
   --gumclaw: #ff90e8;
   --gumclaw-bg: #241223;
+  /* --accent is the brand's primary AI/ops color. A fork overrides these
+     three (and optionally --bg/panels) to re-skin the whole app. */
+  --accent: #ff90e8;
+  --accent-bg: #241223;
+  --accent-ink: #1a0a17;
   --grn: #3ddc84;
   --grn-bg: #0e1a13;
   --amb: #ffc14d;
