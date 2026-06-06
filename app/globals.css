@@ -83,3 +83,8 @@ button {
     opacity: 1;
   }
 }
+@media (max-width: 860px) {
+  .cp-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

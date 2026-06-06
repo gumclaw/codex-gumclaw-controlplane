@@ -192,7 +192,7 @@ export default function ControlPlane() {
             ref={threadRef}
             style={{ flex: 1, overflowY: "auto", padding: 16, maxHeight: "62vh" }}
           >
-            {!started && <EmptyState />}
+            {!started && <EmptyState onStart={advance} />}
             {steps.map((s) => (
               <ThreadItem
                 key={`${s.id}-${s.kind}`}
@@ -376,7 +376,7 @@ function Pill({
   );
 }
 
-function EmptyState() {
+function EmptyState({ onStart }: { onStart: () => void }) {
   return (
     <div
       style={{
@@ -388,7 +388,7 @@ function EmptyState() {
         justifyContent: "center",
         textAlign: "center",
         color: "var(--mut)",
-        gap: 10,
+        gap: 14,
       }}
     >
       <div style={{ fontSize: 34 }}>⌘ ⇄ 🦞</div>
@@ -397,9 +397,19 @@ function EmptyState() {
         calls. Handoffs are first-class events, side-effects are approved in one
         place, and you can steer it all from Telegram.
       </div>
+      <button
+        onClick={onStart}
+        style={{
+          ...btnPrimary,
+          fontSize: 15,
+          padding: "12px 26px",
+          marginTop: 4,
+        }}
+      >
+        ▶ Start demo
+      </button>
       <div className="mono" style={{ fontSize: 12, color: "var(--dim)" }}>
-        press <b style={{ color: "var(--ink)" }}>Start demo</b> to walk a real
-        scenario
+        walks a real scenario end to end
       </div>
     </div>
   );

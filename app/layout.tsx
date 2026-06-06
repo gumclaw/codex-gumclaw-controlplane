@@ -7,6 +7,11 @@ export const metadata: Metadata = {
     "A unified control plane: talk to Gumclaw, steer Codex. Handoffs as first-class events, linked transcripts, centralized approvals.",
 };
 
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+};
+
 export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
